@@ -30,7 +30,7 @@
         font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
       }
 
-      body { line-height: 1.6; }
+      body { line-height: 1.45; }
 
       a { color: inherit; }
       a:focus-visible, summary:focus-visible, button:focus-visible {
@@ -42,7 +42,7 @@
       .page {
         width: min(100%, 920px);
         margin: 0 auto;
-        padding: 8px 0 32px;
+        padding: 8px clamp(8px, 2vw, 16px) 16px;
       }
 
       .measure { max-width: 65ch; }
@@ -60,7 +60,7 @@
 
       h1, h2, h3, p { margin-top: 0; }
       h1 {
-        margin-bottom: 4px;
+        margin-bottom: 12px;
         font-size: clamp(2rem, 6vw, 2.65rem);
         letter-spacing: -0.035em;
         line-height: 1.08;
@@ -75,32 +75,31 @@
       .intro { margin: 16px 0 24px; font-size: 1rem; }
 
       .running-order {
-        margin: 0 0 24px;
-        padding: 16px;
+        margin: 0 0 12px;
+        padding: 8px 12px;
         border: 1px solid var(--page-border);
         border-radius: var(--radius, 6px);
         background: var(--page-card);
       }
 
       .running-order h2, .preflight summary {
-        margin: 0 0 10px;
+        margin: 0 0 4px;
         font-size: 1rem;
         line-height: 1.35;
       }
 
       .running-order ol {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 8px 18px;
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 4px 12px;
         margin: 0;
         padding: 0;
         list-style: none;
       }
 
-      .running-order li { min-width: 100px; }
       .running-order a {
         display: inline-flex;
-        gap: 7px;
+        gap: 6px;
         align-items: baseline;
         text-decoration-thickness: 1px;
         text-underline-offset: 3px;
@@ -121,8 +120,8 @@
       .preflight li + li { margin-top: 5px; }
 
       .section {
-        margin: 0 0 20px;
-        padding: 18px 16px 16px;
+        margin: 0 0 8px;
+        padding: 8px 12px;
         border: 1px solid var(--page-border);
         border-radius: var(--radius, 6px);
         background: var(--page-card);
@@ -133,27 +132,25 @@
         display: flex;
         flex-wrap: wrap;
         align-items: baseline;
-        gap: 4px 12px;
-        margin-bottom: 14px;
+        gap: 2px 8px;
+        margin-bottom: 8px;
       }
 
       .section h2 { margin: 0; font-size: clamp(1.25rem, 4vw, 1.55rem); line-height: 1.2; }
-      .time { color: var(--page-muted); font-variant-numeric: tabular-nums; }
+      .time { color: var(--page-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 
-      .cue {
-        margin: 12px 0;
-        max-width: 65ch;
-      }
+      .cue + .cue { margin-top: 8px; }
+
+      .cue > p { display: inline; }
 
       .cue-label {
         display: inline-block;
-        margin: 0 0 5px;
-        padding: 2px 7px;
+        margin-inline-end: 6px;
+        padding: 1px 5px;
         border-radius: 3px;
       }
 
       .say-label { background: var(--page-yellow); color: var(--primary-foreground, #22262b); }
-      .do-label { border: 1px solid var(--page-border); background: var(--page-desk); color: var(--page-ink); }
       .show-label { border: 1px solid var(--page-border); background: var(--page-card); color: var(--page-muted); }
       .aside-label { background: var(--page-wash); color: var(--page-yellow-ink); }
 
@@ -161,14 +158,14 @@
         margin: 0;
         max-width: 65ch;
         font-size: clamp(1.125rem, 2.7vw, 1.28rem);
-        line-height: 1.6;
+        line-height: 1.4;
       }
 
-      .do, .show, .aside-copy, .note {
+      .show, .aside-copy, .note {
         margin: 0;
         color: var(--page-muted);
         font-size: 1rem;
-        line-height: 1.55;
+        line-height: 1.4;
       }
 
       .prompt {
@@ -227,19 +224,28 @@
 
       .fallback h2 { margin-bottom: 8px; font-size: 1.15rem; }
       .fallback .say { font-size: clamp(1.08rem, 2.6vw, 1.2rem); }
-      .fallback .do { margin-top: 8px; color: var(--page-muted); }
       .endnote { margin: 20px 0 0; color: var(--page-muted); font-size: 0.9rem; }
 
-      @media (min-width: 760px) {
-        .page { padding-top: 16px; }
-        .section { padding: 20px 22px 18px; }
+      @media (min-width: 36rem), print {
+        .running-order ol { grid-template-columns: repeat(3, minmax(0, 1fr)); }
       }
 
-      @media (max-width: 420px) {
-        .page { padding-top: 4px; }
-        .running-order ol { gap: 7px 12px; }
-        .running-order li { min-width: calc(50% - 6px); }
-        .section { padding: 15px 13px; }
+      @media (min-width: 46rem), print {
+        .section-head, .cue {
+          display: grid;
+          grid-template-columns: 4.75rem minmax(0, 1fr);
+          align-items: baseline;
+          column-gap: 8px;
+        }
+
+        .cue-label { justify-self: start; margin-inline-end: 0; }
+      }
+
+      @media (min-width: 52rem) {
+        .running-order ol {
+          grid-template-columns: repeat(5, max-content);
+          justify-content: space-between;
+        }
       }
 
       @media print {
@@ -249,7 +255,7 @@
         .preflight:not([open]) > *:not(summary) { display: block !important; }
         .preflight summary { list-style: none; }
         .running-order a { text-decoration: none; }
-        .section { margin-bottom: 12px; }
+        .section { margin-bottom: 6px; }
         .say { font-size: 12.5pt; }
         .prompt-actions { display: none !important; }
         a { color: inherit; }
@@ -266,72 +272,65 @@
         <h2>Running order</h2>
         <ol>
           <li><a href="#problem"><time>0:00</time> Introduction</a></li>
-          <li><a href="#open-form"><time>0:25</time> Passport form</a></li>
-          <li><a href="#explain-field"><time>1:05</time> Field explanation</a></li>
-          <li><a href="#follow-up"><time>1:35</time> Follow-up</a></li>
-          <li><a href="#language"><time>2:10</time> French</a></li>
-          <li><a href="#cpp-form"><time>2:35</time> Find a form</a></li>
-          <li><a href="#add-form"><time>3:20</time> Add form to chat</a></li>
-          <li><a href="#buffer"><time>4:40</time> Buffer</a></li>
+          <li><a href="#open-form"><time>0:07</time> Passport form</a></li>
+          <li><a href="#explain-field"><time>0:19</time> Field explanation</a></li>
+          <li><a href="#language"><time>0:33</time> French</a></li>
+          <li><a href="#follow-up"><time>0:40</time> Follow-up</a></li>
+          <li><a href="#simplify"><time>0:55</time> Simplify the answer</a></li>
+          <li><a href="#find-form"><time>1:16</time> Find a form</a></li>
+          <li><a href="#add-form"><time>1:52</time> Add form to chat</a></li>
+          <li><a href="#closing"><time>2:07</time> Closing</a></li>
         </ol>
       </nav>
 
       <section class="section" id="problem" aria-labelledby="problem-title">
-        <div class="section-head"><span class="time">0:00–0:25</span><h2 id="problem-title">Introduce the demo</h2></div>
-        <div class="cue"><span class="cue-label show-label">SHOW</span><p class="show">Landing page.</p></div>
-        <div class="cue"><span class="cue-label say-label">SAY</span><p class="say">Hello everyone, let’s get this demo started by seeing how formER helps with a passport application.</p></div>
+        <div class="section-head"><span class="time">0:00–0:07</span><h2 id="problem-title">Introduce the demo</h2></div>
+        <div class="cue"><span class="cue-label show-label">SHOW</span><p class="show">The formER landing page.</p></div>
+        <div class="cue"><span class="cue-label say-label">SAY</span><p class="say">Hello everyone, let’s get started by seeing how formER helps with the passport application.</p></div>
       </section>
 
       <section class="section" id="open-form" aria-labelledby="open-form-title">
-        <div class="section-head"><span class="time">0:25–1:05</span><h2 id="open-form-title">Open a familiar example</h2></div>
-        <div class="cue"><span class="cue-label do-label">DO</span><p class="do">Click “Adult passport application” under “Try a sample form.”</p></div>
-        <div class="cue"><span class="cue-label say-label">SAY</span><p class="say">Let’s say I’m not sure what this form means when it asks for my parent’s surname at birth. Does that mean their current name, or something different?</p></div>
-        <div class="cue"><span class="cue-label do-label">DO</span><p class="do">Click “Surname of parent(s) at their birth” and let the explanation appear.</p></div>
+        <div class="section-head"><span class="time">0:07–0:19</span><h2 id="open-form-title">Open the passport form</h2></div>
+        <div class="cue"><span class="cue-label say-label">SAY</span><p class="say">Let’s say I’m not sure about the field asking for my parents’ surname at birth. Does that mean their current name or something different?</p></div>
       </section>
 
       <section class="section" id="explain-field" aria-labelledby="explain-field-title">
-        <div class="section-head"><span class="time">1:05–1:35</span><h2 id="explain-field-title">Show the explanation</h2></div>
-        <div class="cue"><span class="cue-label show-label">SHOW</span><p class="show">The selected field and its explanation.</p></div>
-        <div class="cue"><span class="cue-label say-label">SAY</span><p class="say">I can simply click this field and an explanation pops up.</p></div>
-      </section>
-
-      <section class="section" id="follow-up" aria-labelledby="follow-up-title">
-        <div class="section-head"><span class="time">1:35–2:10</span><h2 id="follow-up-title">Ask a follow-up</h2></div>
-        <div class="cue"><span class="cue-label say-label">SAY</span><p class="say">Let’s say I’m not satisfied with the explanation. I can simply go to the Ask panel and ask a follow-up.</p></div>
-        <div class="cue"><span class="cue-label do-label">DO</span><p class="do">Open the Ask panel and ask a follow-up question about the parent’s surname field.</p></div>
+        <div class="section-head"><span class="time">0:19–0:33</span><h2 id="explain-field-title">Show the field explanation</h2></div>
+        <div class="cue"><span class="cue-label say-label">SAY</span><p class="say">I can simply click on the field and it will pull up the explanation of what it means, what to enter, examples, important details, common mistakes, and also an official source.</p></div>
       </section>
 
       <section class="section" id="language" aria-labelledby="language-title">
-        <div class="section-head"><span class="time">2:10–2:35</span><h2 id="language-title">Switch to French</h2></div>
-        <div class="cue"><span class="cue-label do-label">DO</span><p class="do">Switch the interface to French. Do not wait for another generated response.</p></div>
-        <div class="cue"><span class="cue-label say-label">SAY</span><p class="say">And of course, we can switch to French as needed. Here, the original PDF remains unchanged.</p></div>
+        <div class="section-head"><span class="time">0:33–0:40</span><h2 id="language-title">Switch to French</h2></div>
+        <div class="cue"><span class="cue-label say-label">SAY</span><p class="say">And of course I can get the same explanation in French.</p></div>
       </section>
 
-      <section class="section" id="cpp-form" aria-labelledby="cpp-form-title">
-        <div class="section-head"><span class="time">2:35–3:20</span><h2 id="cpp-form-title">Find the Canada Pension Plan form</h2></div>
-        <div class="cue"><span class="cue-label say-label">SAY</span><p class="say">Now let’s say I’m looking to download the Canada Pension Plan form, and I don’t know where to find it.</p></div>
-        <div class="cue"><span class="cue-label do-label">DO</span><p class="do">Start a new chat and ask for the official download link.</p></div>
-        <div class="cue"><span class="cue-label say-label">SAY · WHILE LOADING</span><p class="say">In this case, I can just start a chat and ask for the download link.</p></div>
-        <div class="cue"><span class="cue-label do-label">DO</span><p class="do">Show the official page in the response and open it to download the form.</p></div>
+      <section class="section" id="follow-up" aria-labelledby="follow-up-title">
+        <div class="section-head"><span class="time">0:40–0:55</span><h2 id="follow-up-title">Ask about the field</h2></div>
+        <div class="cue"><span class="cue-label say-label">SAY</span><p class="say">Now let’s say I need to follow up the explanation. I can simply just click on this button and it will explain it to me in a different way.</p></div>
+      </section>
+
+      <section class="section" id="simplify" aria-labelledby="simplify-title">
+        <div class="section-head"><span class="time">0:55–1:16</span><h2 id="simplify-title">Ask for a simpler explanation</h2></div>
+        <div class="cue"><span class="cue-label say-label">SAY</span><p class="say">Now let’s say I’m still not happy with the explanation. I want something simple.</p></div>
+        <div class="cue"><span class="cue-label say-label">SAY</span><p class="say">And it gets the context and gives me the simpler explanation.</p></div>
+      </section>
+
+      <section class="section" id="find-form" aria-labelledby="find-form-title">
+        <div class="section-head"><span class="time">1:16–1:52</span><h2 id="find-form-title">Find the Saskatchewan Student Aid form</h2></div>
+        <div class="cue"><span class="cue-label say-label">SAY</span><p class="say">Now let’s say we don’t know where to download this form from. In that case we can simply click the Start with just chat button and it will pop up a chat window and we can simply ask for where to download the form.</p></div>
+        <div class="cue"><span class="cue-label say-label">SAY</span><p class="say">It goes through 14 government domains and finds the relevant one and gives you a link. You can click on the link and then download the form.</p></div>
       </section>
 
       <section class="section" id="add-form" aria-labelledby="add-form-title">
-        <div class="section-head"><span class="time">3:20–4:40</span><h2 id="add-form-title">Add the form to chat</h2></div>
-        <div class="cue"><span class="cue-label do-label">DO</span><p class="do">Attach the downloaded form to the chat.</p></div>
-        <div class="cue"><span class="cue-label say-label">SAY</span><p class="say">I can now download the form from the official page and add it to the chat for any explanations I might need.</p></div>
+        <div class="section-head"><span class="time">1:52–2:07</span><h2 id="add-form-title">Add the downloaded form to chat</h2></div>
+        <div class="cue"><span class="cue-label say-label">SAY</span><p class="say">After you download, if you’re confused about some field, you can just add the PDF and go through the same process of clicking through fields and it will explain things to you.</p></div>
       </section>
 
-      <section class="section" id="buffer" aria-labelledby="buffer-title">
-        <div class="section-head"><span class="time">4:40–5:00</span><h2 id="buffer-title">Leave room to breathe</h2></div>
-        <div class="cue"><span class="cue-label show-label">SHOW</span><p class="show">Use the remaining time for delays or questions.</p></div>
+      <section class="section" id="closing" aria-labelledby="closing-title">
+        <div class="section-head"><span class="time">2:07–2:13</span><h2 id="closing-title">Return to the presentation</h2></div>
+        <div class="cue"><span class="cue-label say-label">SAY</span><p class="say">And yeah, that’s all for this demo, and now go back to the presentation.</p></div>
       </section>
 
-      <aside class="fallback" aria-labelledby="fallback-title">
-        <h2 id="fallback-title">If a live answer fails</h2>
-        <p class="eyebrow-note">SAY</p>
-        <p class="say">The live answer hasn’t completed, so I won’t present it as verified. Here’s a screenshot from our rehearsal showing this same step.</p>
-        <p class="do">Then continue the story. Don’t debug on stage.</p>
-      </aside>
     </main>
     <script>
       document.querySelectorAll(".prompt-actions").forEach((actions) => {

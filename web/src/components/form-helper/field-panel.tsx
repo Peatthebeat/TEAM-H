@@ -28,6 +28,7 @@ interface FieldPanelProps {
   explanationError?: boolean;
   contextPending?: boolean;
   contextError?: "failed" | "uncertain";
+  showProvenance?: boolean;
   onIdentify: (field: FormField) => void;
   onSelect: (fieldId: string) => void;
   onAsk: (field: FormField) => void;
@@ -43,6 +44,7 @@ export function FieldPanel({
   explanationError,
   contextPending,
   contextError,
+  showProvenance = true,
   onIdentify,
   onSelect,
   onAsk,
@@ -263,7 +265,7 @@ export function FieldPanel({
             ))}
           </div>
         ) : (
-          <Explanation field={selected} e={explanation} />
+          <Explanation field={selected} e={explanation} showProvenance={showProvenance} />
         )}
       </div>
     </div>
@@ -279,7 +281,15 @@ function Block({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-function Explanation({ field, e }: { field: FormField; e: FieldExplanation }) {
+function Explanation({
+  field,
+  e,
+  showProvenance,
+}: {
+  field: FormField;
+  e: FieldExplanation;
+  showProvenance: boolean;
+}) {
   const { lang, t } = useI18n();
   const en = englishOnly(lang);
   const options =
@@ -288,7 +298,7 @@ function Explanation({ field, e }: { field: FormField; e: FieldExplanation }) {
       : null;
   return (
     <>
-      {t.englishContent && (
+      {t.englishContent && e.contentLanguage !== lang && (
         <p className="text-[15.5px] text-ink-2 italic">{t.englishContent}</p>
       )}
       <Block title={t.meaning}>
@@ -364,7 +374,7 @@ function Explanation({ field, e }: { field: FormField; e: FieldExplanation }) {
       )}
       {e.sources.length > 0 && (
         <Block title={t.sources}>
-          <ResourceList resources={e.sources} compact />
+          <ResourceList resources={e.sources} compact showProvenance={showProvenance} />
         </Block>
       )}
     </>

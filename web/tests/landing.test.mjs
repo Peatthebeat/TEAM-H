@@ -57,6 +57,7 @@ for (const language of ["en", "fr"]) {
     }
     assert.match(html, /formER/);
     assert.doesNotMatch(html, /Form Helper|Aide-formulaires/);
+    assert.doesNotMatch(html, /Start offline demo|Démarrer la démo hors ligne/);
     assert.match(html, language === "en" ? /Up to 10 MB/ : /Jusqu&#x27;à 10 Mo/);
     assert.match(html, language === "en" ? /Up to 5 open/ : /Jusqu&#x27;à 5 ouverts/);
     if (language === "fr") {

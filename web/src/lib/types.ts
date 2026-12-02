@@ -107,6 +107,7 @@ export interface KeyPoints {
 
 export interface FieldExplanation {
   fieldId: string;
+  contentLanguage?: "en" | "fr";
   meaning: string;
   whatToEnter: string;
   formatExample?: string;

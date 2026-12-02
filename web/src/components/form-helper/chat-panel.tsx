@@ -31,6 +31,7 @@ interface ChatPanelProps {
   heading?: { title: string; sub: string };
   logClassName?: string;
   className?: string;
+  showProvenance?: boolean;
 }
 
 export function ChatPanel({
@@ -49,6 +50,7 @@ export function ChatPanel({
   heading,
   logClassName,
   className,
+  showProvenance = true,
 }: ChatPanelProps) {
   const { lang, t } = useI18n();
   const en = englishOnly(lang);
@@ -113,7 +115,7 @@ export function ChatPanel({
             <article key={m.id} className="pr-message-enter flex flex-col gap-2">
               <span className="sr-only">{t.answer}</span>
               {m.overview ? (
-                <OverviewCard overview={m.overview} />
+                <OverviewCard overview={m.overview} showProvenance={showProvenance} />
               ) : (
                 <div lang={m.language ?? en}>
                   <RichText text={m.text} />
@@ -173,7 +175,9 @@ export function ChatPanel({
                   ))}
                 </div>
               )}
-              {m.resources && m.resources.length > 0 && <ResourceList resources={m.resources} className="mt-1" />}
+              {m.resources && m.resources.length > 0 && (
+                <ResourceList resources={m.resources} className="mt-1" showProvenance={showProvenance} />
+              )}
               {m.lookup?.method === "google_grounding" && m.lookup.searchSuggestionsHtml && (
                 <iframe
                   title={t.googleSearchSuggestions}

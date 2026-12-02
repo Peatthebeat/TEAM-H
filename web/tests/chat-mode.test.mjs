@@ -29,13 +29,18 @@ vm.runInNewContext(compile("../src/components/form-helper/i18n.ts") + "\nexports
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 const pdf = { name: "test.pdf", size: 8, arrayBuffer: async () => new TextEncoder().encode("%PDF-1.7").buffer };
 
-function mount({ language = "en", failPdf = false, fields = [] } = {}) {
+function mount({ language = "en", failPdf = false, fields = [], formNumber, demoMode = false } = {}) {
   const slots = [];
   let cursor = 0;
   let effects = [];
   let tree;
   const calls = [];
+  const apiRequests = [];
+  const staticRequests = [];
   const streams = [];
+  const demoReplies = [];
+  const demoExplanations = [];
+  const demoAssociations = [];
   const errors = [];
   const components = Object.fromEntries(
     ["ChatPanel", "FieldPanel", "FormViewer", "Landing", "Route", "WorkspacePanels"].map((name) => [name, name]),
@@ -62,13 +67,38 @@ function mount({ language = "en", failPdf = false, fields = [] } = {}) {
     sonner: { toast: { info() {}, warning() {}, error: (...args) => errors.push(args) } },
     cn: { cn: (...classes) => classes.filter(Boolean).join(" ") },
     "@/hooks/use-media-query": { useMediaQuery: () => true },
-    "@/lib/context-association": {},
+    "@/lib/context-association": {
+      applyAssociation(field, selection) {
+        return selection.status === "resolved" ? { ...field, label: "Locally matched question" } : field;
+      },
+    },
     "@/lib/chat-stream": chatStream,
     "@/lib/field-context": { summarizeField: (field) => field },
     "@/lib/pdf/extract": { loadForm: async (_data, fileName) => {
       if (failPdf) throw new Error("Unreadable PDF");
-      return { fileName, pageCount: 1, fields, doc: { loadingTask: { destroy() {} } } };
+      return { fileName, formNumber, pageCount: 1, fields, doc: { loadingTask: { destroy() {} } } };
     } },
+    "@/lib/demo": {
+      getDemoChatReply(input) {
+        demoReplies.push(input);
+        return {
+          text: input.message?.includes("Saskatchewan")
+            ? "Saved official Student Aid result."
+            : "Local demo reply.",
+          resources: input.message?.includes("Saskatchewan")
+            ? [{ id: "student-aid", title: "Student Aid forms", url: "https://www.saskatchewan.ca/forms" }]
+            : undefined,
+        };
+      },
+      getDemoFieldExplanation(...args) {
+        demoExplanations.push(args);
+        return { fieldId: args[0].id, meaning: "Local field explanation." };
+      },
+      getDemoContextSelection(field) {
+        demoAssociations.push(field);
+        return { status: "uncertain" };
+      },
+    },
     "./i18n": { useI18n: () => ({ lang: language, t: translations.dicts[language] }), setLang() {} },
     "./styles": {},
     ...Object.fromEntries(Object.entries(components).map(([name, component]) => [
@@ -84,6 +114,11 @@ function mount({ language = "en", failPdf = false, fields = [] } = {}) {
     window: { setTimeout, clearTimeout, scrollTo() {}, matchMedia: () => ({ matches: true }) },
     requestAnimationFrame: (fn) => fn(),
     fetch: async (url, options) => {
+      if (url === "/forms/pptc153.pdf") {
+        staticRequests.push(url);
+        return { ok: true, arrayBuffer: async () => new TextEncoder().encode("%PDF-1.7").buffer };
+      }
+      if (url.startsWith("/api/")) apiRequests.push(url);
       if (url === "/api/explain") return { ok: true, json: async () => ({ meaning: "Field explanation." }) };
       calls.push({ url, ...options, payload: JSON.parse(options.body) });
       let controller;
@@ -111,7 +146,7 @@ function mount({ language = "en", failPdf = false, fields = [] } = {}) {
   function render() {
     cursor = 0;
     effects = [];
-    tree = exports.FormHelperApp();
+    tree = exports.FormHelperApp({ demoMode });
     effects.forEach((effect) => effect());
   }
   function find(predicate, node = tree) {
@@ -125,7 +160,8 @@ function mount({ language = "en", failPdf = false, fields = [] } = {}) {
   const component = (type) => find((node) => node.type === type)?.props;
   render();
   return {
-    render, find, component, calls, streams, errors,
+    render, find, component, calls, apiRequests, staticRequests, streams, errors,
+    demoReplies, demoExplanations, demoAssociations,
     start() { component("Landing").onStartChat(); render(); },
     async upload(file = pdf) {
       const input = find((node) => node.type === "input" && node.props.type === "file");
@@ -431,4 +467,58 @@ test("starting with a PDF still opens field mode and closes back to landing", as
   app.render();
   assert.ok(app.component("Landing"));
   assert.equal(app.calls[0].signal.aborted, true);
+});
+
+test("/demo uses the live app flow with local replies and no API calls", async () => {
+  const field = {
+    id: "parents-surname",
+    path: "form.PersonalInfo.MaidenName",
+    label: "Surname of parent(s) at their birth",
+    type: "text",
+    page: 1,
+    section: "Personal information",
+    context: { status: "ambiguous", source: "layout", instructions: [] },
+    contextCandidates: { blocks: [{ id: "label", text: "Parent surname", rect: [0, 0, 1, 1] }], widgets: [{ rect: [0, 0, 1, 1] }] },
+  };
+  const app = mount({ fields: [field], formNumber: "PPTC 153", demoMode: true });
+  assert.equal(app.component("Landing").onStartDemo, undefined);
+  app.component("Landing").onSample();
+  await settle();
+  app.render();
+
+  assert.deepEqual(app.staticRequests, ["/forms/pptc153.pdf"]);
+  assert.deepEqual(app.apiRequests, []);
+  assert.equal(app.component("ChatPanel").showProvenance, false);
+  assert.equal(app.demoReplies[0].intent, "overview");
+  assert.equal(app.demoReplies[0].form.formNumber, "PPTC 153");
+  assert.equal(app.component("ChatPanel").messages.at(-1).text, "Local demo reply.");
+
+  app.component("FieldPanel").onSelect(field.id);
+  await settle();
+  app.render();
+  assert.equal(app.demoExplanations.length, 1);
+  assert.equal(app.component("FieldPanel").showProvenance, false);
+  app.component("FieldPanel").onIdentify(field);
+  await settle();
+  app.render();
+  assert.equal(app.demoAssociations.length, 1);
+  assert.deepEqual(app.apiRequests, []);
+
+  app.component("FieldPanel").onAsk(field);
+  await settle();
+  app.render();
+  app.component("ChatPanel").onSend("Can you explain that more simply?");
+  await settle();
+  app.render();
+  app.component("ChatPanel").onSend("Where do I download the Saskatchewan Student Aid form from?");
+  await settle();
+  app.render();
+  assert.equal(app.demoReplies.length, 4);
+  assert.equal(app.demoReplies.at(-1).message, "Where do I download the Saskatchewan Student Aid form from?");
+  assert.deepEqual(app.apiRequests, []);
+
+  await app.component("FormViewer").onFile({ ...pdf, name: "downloaded-student-aid.pdf" });
+  await settle();
+  app.render();
+  assert.deepEqual(app.apiRequests, []);
 });

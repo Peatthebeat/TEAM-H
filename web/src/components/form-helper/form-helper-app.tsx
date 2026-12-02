@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { cn } from "cn";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { applyAssociation } from "@/lib/context-association";
+import { getDemoChatReply, getDemoContextSelection, getDemoFieldExplanation } from "@/lib/demo";
 import { summarizeField } from "@/lib/field-context";
 import { loadForm, type LoadedForm } from "@/lib/pdf/extract";
 import { readChatEvents } from "@/lib/chat-stream";
@@ -63,7 +64,7 @@ type Target = { key: string; form: LoadedForm };
 
 const nextId = () => `m-${crypto.randomUUID()}`;
 
-export function FormHelperApp() {
+export function FormHelperApp({ demoMode = false }: { demoMode?: boolean }) {
   const isDesktop = useMediaQuery("(min-width: 1081px)");
   const { t, lang } = useI18n();
   const [docs, setDocs] = useState<DocSession[]>([]);
@@ -135,6 +136,12 @@ export function FormHelperApp() {
         next.delete(field.id);
         return { ...d, explainErrors: next };
       });
+      if (demoMode) {
+        const explanation = getDemoFieldExplanation(summarizeField(field), formNumber, lang);
+        updateDoc(key, (d) => d.form.fields.find((f) => f.id === field.id) !== field
+          ? d : ({ ...d, explanations: { ...d.explanations, [field.id]: explanation } }));
+        return;
+      }
       try {
         const res = await fetch("/api/explain", {
           method: "POST",
@@ -155,7 +162,7 @@ export function FormHelperApp() {
           ? d : ({ ...d, explainErrors: new Set(d.explainErrors).add(field.id) }));
       }
     },
-    [updateDoc, lang],
+    [updateDoc, lang, demoMode],
   );
 
   useEffect(() => {
@@ -188,13 +195,18 @@ export function FormHelperApp() {
     });
     const timeout = window.setTimeout(() => controller.abort(), 30_000);
     try {
-      const response = await fetch("/api/field-context", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        cache: "no-store", signal: controller.signal,
-        body: JSON.stringify({ fieldId, page: field.page, type: field.type, candidates: field.contextCandidates }),
-      });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      const { selection } = await response.json() as { selection: unknown };
+      let selection: unknown;
+      if (demoMode) {
+        selection = getDemoContextSelection(field);
+      } else {
+        const response = await fetch("/api/field-context", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          cache: "no-store", signal: controller.signal,
+          body: JSON.stringify({ fieldId, page: field.page, type: field.type, candidates: field.contextCandidates }),
+        });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        selection = (await response.json() as { selection: unknown }).selection;
+      }
       const updatedField = applyAssociation(field, selection);
       if (!isCurrent()) return;
       if (updatedField === field) {
@@ -224,7 +236,7 @@ export function FormHelperApp() {
         });
       }
     }
-  }, [loadExplanation, updateDoc]);
+  }, [demoMode, loadExplanation, updateDoc]);
 
   const selectField = useCallback(
     (target: Target, id: string, origin: Origin) => {
@@ -356,6 +368,25 @@ export function FormHelperApp() {
 
       setPending(true);
 
+      if (demoMode) {
+        const demoDoc = target
+          ? docsRef.current.find((doc) => doc.key === target.key)?.form ?? target.form
+          : undefined;
+        const selectedField = demoDoc?.fields.find((field) => field.id === fieldId);
+        const reply = getDemoChatReply({
+          message: text,
+          intent,
+          form: demoDoc ? toContext(demoDoc) : undefined,
+          selectedField: selectedField ? summarizeField(selectedField) : undefined,
+          history,
+          language: lang,
+        });
+        updateMessage(assistantMessageId, reply);
+        setPending(false);
+        chatRequests.current.delete(requestKey);
+        return;
+      }
+
       const timeout = window.setTimeout(
         () => controller.abort(),
         60_000,
@@ -477,6 +508,7 @@ export function FormHelperApp() {
       }
     },
     [
+      demoMode,
       lang,
       setNavMessages,
       updateDoc,
@@ -762,6 +794,7 @@ export function FormHelperApp() {
                 suggestions={t.navigatorSuggestions}
                 placeholder={t.navPlaceholder}
                 inputLabel={t.navInputLabel}
+                showProvenance={!demoMode}
               />
             </section>
           </main>
@@ -891,6 +924,7 @@ export function FormHelperApp() {
               explanationError={selected ? active.explainErrors.has(selected.id) : false}
               contextPending={selected ? active.contextPending?.has(selected.id) : false}
               contextError={selected ? active.contextErrors?.[selected.id] : undefined}
+              showProvenance={!demoMode}
               onIdentify={(field) => void identifyContext(active.key, field.id)}
               onSelect={(id) => selectField(target, id, "step")}
               onAsk={askAboutField}
@@ -922,6 +956,7 @@ export function FormHelperApp() {
               suggestions={formSuggestions}
               placeholder={t.formPlaceholder}
               inputLabel={t.formInputLabel}
+              showProvenance={!demoMode}
             />
           </div>
         </aside>

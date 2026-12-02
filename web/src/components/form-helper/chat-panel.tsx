@@ -104,13 +104,13 @@ export function ChatPanel({
           return m.role === "user" ? (
             <div
               key={m.id}
-              className="max-w-[85%] self-end rounded-[10px_10px_2px_10px] bg-hover-wash px-3.5 py-2.5 whitespace-pre-wrap"
+              className="pr-message-enter max-w-[85%] self-end rounded-[10px_10px_2px_10px] bg-hover-wash px-3.5 py-2.5 whitespace-pre-wrap"
             >
               <span className="sr-only">{t.youAsked}</span>
               {m.text}
             </div>
           ) : (
-            <article key={m.id} className="flex flex-col gap-2">
+            <article key={m.id} className="pr-message-enter flex flex-col gap-2">
               <span className="sr-only">{t.answer}</span>
               {m.overview ? (
                 <OverviewCard overview={m.overview} />
@@ -185,6 +185,7 @@ export function ChatPanel({
               )}
               {m.id === messages.at(-1)?.id && m.request && onRetry && m.error !== "not_configured" &&
                 m.lookup?.reason !== "provider_not_configured" &&
+                m.lookup?.reason !== "search_auth" &&
                 (m.incomplete || m.error || m.lookup?.status === "unavailable" || m.lookup?.status === "no_verified_results") && (
                   <button
                     type="button"

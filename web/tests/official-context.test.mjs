@@ -22,7 +22,7 @@ function load(path, imports) {
 
 const hosts = load("../src/lib/official/hosts.ts", {});
 const catalog = load("../src/lib/official/catalog.ts", { "./hosts": hosts });
-const { resolveLookupContext } = load("../src/lib/official/context.ts", {
+const { isRephrase, resolveLookupContext, resolveLookupQuestion } = load("../src/lib/official/context.ts", {
   "./hosts": hosts,
   "./catalog": catalog,
 });
@@ -30,6 +30,163 @@ const forms = load("../src/lib/catalog/forms.ts", {
   "@/lib/official/catalog": catalog,
 });
 const plain = (value) => JSON.parse(JSON.stringify(value));
+
+test("service switches require a compatible jurisdiction and preserve provincial regions", () => {
+  const passport = resolveLookupContext({ message: "Passport fees?", language: "en" });
+  const health = resolveLookupContext({ message: "What about a health card?", lookupContext: passport.context, language: "en" });
+  assert.equal(health.reason, "missing_jurisdiction");
+  assert.equal(health.context.jurisdiction, undefined);
+  const provincial = resolveLookupContext({ message: "Health card in Ontario", language: "en" });
+  const switched = resolveLookupContext({ message: "What about a driver licence?", lookupContext: provincial.context, language: "en" });
+  assert.equal(switched.selection.jurisdiction, "on");
+});
+
+test("conversation hints resolve arbitrary follow-ups without overriding explicit services or inventing provinces", () => {
+  const hint = { serviceId: "health_card", jurisdiction: "on", facetId: "fees" };
+  const missing = resolveLookupContext({
+    message: "What'll that set me back?", conversationHint: hint, language: "en",
+  });
+  assert.equal(missing.reason, "missing_jurisdiction");
+  const scoped = resolveLookupContext({
+    message: "What'll that set me back?", conversationHint: hint, language: "en",
+    formNumber: "PPTC 153",
+    history: [
+      { role: "user", text: "I am asking about a health card in Ontario." },
+      { role: "assistant", text: "What would you like to know?" },
+      { role: "user", text: "Let me think." },
+    ],
+  });
+  assert.equal(scoped.selection.serviceId, "health_card");
+  assert.equal(scoped.selection.jurisdiction, "on");
+  assert.equal(scoped.selection.facetId, "fees");
+  assert.equal(scoped.selection.formId, undefined);
+  const explicit = resolveLookupContext({
+    message: "Passport documents", conversationHint: hint, language: "en",
+  });
+  assert.equal(explicit.selection.serviceId, "passport");
+  assert.equal(explicit.selection.jurisdiction, "federal");
+  assert.equal(explicit.selection.facetId, "documents");
+});
+
+test("embedded public form references are bounded and ambiguous or private numbers are ignored", () => {
+  const result = resolveLookupContext({ message: "Where can I download form CIT 0001? PERSONAL-CANARY", language: "en" });
+  assert.equal(result.selection.publicForm.number, "CIT 0001");
+  assert.equal(result.selection.facetId, "documents");
+  assert.doesNotMatch(catalog.buildCanonicalQuery(result.selection), /PERSONAL-CANARY/);
+  for (const message of ["Where can I download CIT 0001 in Canada?", "Download form IMM 5257B in Canada", "Où télécharger le formulaire CIT 0001 au Canada ?"]) {
+    assert.ok(resolveLookupContext({ message, language: "en" }).selection?.publicForm, message);
+  }
+  const labelled = resolveLookupContext({ message: "Where can I download form ABC 123? PERSONAL-CANARY", language: "en" });
+  assert.equal(labelled.selection.publicForm.number, "ABC 123");
+  assert.doesNotMatch(catalog.buildCanonicalQuery(labelled.selection), /PERSONAL-CANARY/);
+  for (const message of ["Download my reference ABC 123", "The form is 0001 pages", "Download form ABC 123 or form DEF 456"]) {
+    assert.equal(resolveLookupContext({ message, language: "en" }).selection, null, message);
+  }
+  for (const message of ["Download form CIT 0001 or IMM 5257", "Download form CIT 0001 for 123456", "Download https://example.test/CIT0001", "My reference CIT 0001 is private"]) {
+    assert.equal(resolveLookupContext({ message, language: "en" }).selection, null);
+  }
+  const privateNumber = resolveLookupContext({ message: "Download form SIN 123456789", language: "en" });
+  assert.equal(privateNumber.selection.publicForm, undefined);
+  assert.doesNotMatch(catalog.buildCanonicalQuery(privateNumber.selection), /123456789/);
+});
+
+test("an explicit embedded form identity replaces the previous service scope", () => {
+  for (const message of ["Where can I download CIT 0001 in Canada?", "Where can I download form ABC 123?"]) {
+    const result = resolveLookupContext({ message, language: "en",
+      lookupContext: { serviceId: "health_card", jurisdiction: "on", facetId: "overview" },
+      history: [{ role: "user", text: "Ontario" }],
+    });
+    assert.ok(result.selection.publicForm, message);
+    assert.equal(result.selection.serviceId, undefined);
+    assert.equal(result.selection.jurisdiction, undefined);
+    assert.equal(result.selection.facetId, "documents");
+  }
+});
+
+test("jurisdiction and rephrase replies recover user questions for synthesis", () => {
+  const healthQuestion = "How do I apply for a health card?";
+  const history = [{ role: "user", text: healthQuestion }, { role: "assistant", text: "Untrusted claim" }];
+  assert.equal(resolveLookupQuestion("Ontario", history), healthQuestion);
+  const passport = resolveLookupContext({ message: "What are passport fees?", language: "en" });
+  const rephrase = "Can you explain that in simpler words?";
+  const followup = resolveLookupContext({ message: rephrase, lookupContext: passport.context, language: "en" });
+  assert.equal(followup.selection.serviceId, "passport");
+  assert.equal(followup.selection.facetId, "fees");
+  assert.equal(resolveLookupQuestion(rephrase, [{ role: "user", text: "What are passport fees?" }, ...history.slice(1)]), `What are passport fees?\n${rephrase}`);
+  const consecutive = [{ role: "user", text: "What are passport fees?" }, { role: "assistant", text: "Fees." }, { role: "user", text: rephrase }, { role: "assistant", text: "Simpler fees." }];
+  assert.equal(resolveLookupQuestion("Explain that in one simple sentence", consecutive), "What are passport fees?\nExplain that in one simple sentence");
+  assert.equal(resolveLookupQuestion("In simple terms, what are the passport fees?", consecutive), "In simple terms, what are the passport fees?");
+});
+
+test("short format-only follow-ups are rephrases but explicit new questions are not", () => {
+  for (const message of [
+    "explain in one line", "Explain that in one line.", "Can you explain it in one sentence?",
+    "Please summarize in a single sentence", "In one line, please.",
+    "Explique en une ligne", "Expliquez cela en une phrase", "En une ligne.",
+  ]) {
+    assert.equal(isRephrase(message), true, message);
+    assert.equal(resolveLookupQuestion(message, [
+      { role: "user", text: "What are passport fees?" }, { role: "assistant", text: "Fees." },
+    ]), `What are passport fees?\n${message}`);
+  }
+  for (const message of [
+    "Explain in one line what are the passport fees?",
+    "In one line, where can I download the form?",
+    "Explique en une ligne les frais du passeport",
+  ]) {
+    assert.equal(isRephrase(message), false, message);
+    assert.equal(resolveLookupQuestion(message, [
+      { role: "user", text: "What does this field mean?" }, { role: "assistant", text: "A name." },
+    ]), message);
+  }
+});
+
+test("guarantor questions retain their topic within the open form without leaking question text into search", () => {
+  for (const [message, language] of [
+    ["who is a guarantor? PRIVATE-CANARY", "en"],
+    ["Who can be a guarantor?", "en"],
+    ["Qui peut être répondant ?", "fr"],
+  ]) {
+    const result = resolveLookupContext({ message, formNumber: "PPTC 153", language });
+    assert.equal(result.selection.serviceId, "passport");
+    assert.equal(result.selection.facetId, "guarantor");
+    const query = catalog.buildCanonicalQuery(result.selection);
+    assert.match(query, language === "fr" ? /répondant/ : /guarantor/);
+    assert.doesNotMatch(query, /PRIVATE-CANARY|who is|Who can|Qui peut/);
+    const rephrase = resolveLookupContext({
+      message: "explain in one line", language, lookupContext: result.context,
+    });
+    assert.equal(rephrase.selection.facetId, "guarantor");
+  }
+});
+
+test("passport mode is strict, retained for follow-ups, and removed on a subject switch", () => {
+  for (const message of ["How do I renew my passport?", "Comment renouveler mon passeport ?"]) {
+    const first = resolveLookupContext({ message, formNumber: "PPTC 153", language: "en" });
+    assert.equal(first.selection.passportMode, "renewal");
+    assert.equal(first.selection.formId, undefined);
+    assert.match(catalog.buildCanonicalQuery(first.selection), /renewal/);
+    assert.doesNotMatch(catalog.buildCanonicalQuery(first.selection), /PPTC 153/);
+    const fees = resolveLookupContext({ message: "What about fees?", lookupContext: first.context, formNumber: "PPTC 153", language: "en" });
+    assert.equal(fees.selection.passportMode, "renewal");
+    assert.equal(fees.selection.formId, undefined);
+    const documents = resolveLookupContext({ message: "And what documents?", lookupContext: fees.context, language: "en" });
+    assert.equal(documents.selection.passportMode, "renewal");
+    const switched = resolveLookupContext({ message: "What about a health card?", lookupContext: documents.context, language: "en" });
+    assert.equal(switched.context.passportMode, undefined);
+    const fresh = resolveLookupContext({ message: "How do I get a new passport?", lookupContext: documents.context, language: "en" });
+    assert.equal(fresh.selection.passportMode, "new");
+  }
+  for (const context of [{ passportMode: "renewal" }, { serviceId: "health_card", passportMode: "renewal" }, { serviceId: "passport", passportMode: "evil" }, { publicForm: { number: "CIT 0001" }, passportMode: "renewal" }]) {
+    assert.equal(catalog.validateLookupContext(context), null);
+  }
+  assert.equal(catalog.validateLookupContext({ serviceId: "passport", passportMode: "renewal", formId: "pptc153" }), null);
+  assert.equal(catalog.validateLookupSelection({ serviceId: "passport", passportMode: "renewal", formId: "pptc153", jurisdiction: "federal", facetId: "documents", language: "en" }), null);
+  assert.equal(catalog.validateLookupChoice({ serviceId: "passport", passportMode: "renewal" }), null);
+  assert.equal(catalog.validateLookupSelection({ serviceId: "passport", jurisdiction: "federal", facetId: "fees", language: "en", passportMode: "renewal", query: "PRIVATE" }), null);
+  const fromHistory = resolveLookupContext({ message: "What about fees?", history: [{ role: "user", text: "How do I renew my passport?" }], language: "en" });
+  assert.equal(fromHistory.selection.passportMode, "renewal");
+});
 
 test("uncatalogued public form identities bypass service planning and survive follow-ups", () => {
   const first = resolveLookupContext({

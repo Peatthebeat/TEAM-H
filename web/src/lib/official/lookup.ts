@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { abortable } from "@/lib/abortable";
 import {
   allowedRootsForSelection,
+  facetMatchesText,
   PUBLIC_FORMS,
   publicFormReference,
   publicFormMatchesText,
@@ -23,7 +24,7 @@ import {
   parseAllowedOfficialUrl,
   type JurisdictionId,
 } from "./hosts";
-import { searchOfficialCandidates } from "./search";
+import { searchOfficialCandidates, searchSerperCandidates } from "./search";
 import type {
   OfficialLookupSummary,
   Resource,
@@ -36,6 +37,8 @@ export type LookupReason =
   | "missing_jurisdiction"
   | "provider_not_configured"
   | "search_failed"
+  | "search_quota"
+  | "search_auth"
   | "no_allowed_candidates"
   | "no_relevant_pages"
   | "fetch_failed"
@@ -61,6 +64,7 @@ export interface OfficialLookupResult {
 }
 
 export interface LookupDependencies {
+  discoverRegisteredForms?: boolean;
   search?: (
     selection: LookupSelection,
     signal: AbortSignal,
@@ -84,17 +88,25 @@ const MAX_EVIDENCE_CHARS = 4_000;
 
 function isRelevantServicePage(
   selection: LookupSelection,
-  page: { title: string; text: string },
+  page: { url: string; title: string; text: string },
 ): boolean {
   const content = `${page.title} ${page.text}`;
+  if (selection.facetId === "guarantor" && !facetMatchesText(content, "guarantor")) return false;
   if (selection.publicForm) return publicFormMatchesText(selection.publicForm, content);
+  const newApplicationPath = /\/(?:new-adult-passport|nouveau-passeport-adulte)(?:\/|\.html|$)/i.test(
+    parseAllowedOfficialUrl(page.url)?.url.pathname ?? "",
+  );
   return serviceMatchesText(content, selection.serviceId) &&
+    (selection.passportMode !== "renewal" || !newApplicationPath) &&
+    (selection.passportMode !== "renewal" || /\b(?:renew(?:al|als|ed|ing)?|renouvel(?:lement|lements|er|ez|é|ée))(?!\p{L})/iu.test(content)) &&
     (!selection.formId || selection.facetId !== "documents" || publicFormReference(selection.formId, content) !== null);
 }
 
 function failureReason(error: unknown): LookupReason {
-  if (error instanceof Error && error.message === "provider_not_configured") {
-    return "provider_not_configured";
+  if (error instanceof Error) {
+    if (error.message === "provider_not_configured") return "provider_not_configured";
+    if (error.message === "search_quota") return "search_quota";
+    if (error.message === "search_auth") return "search_auth";
   }
   if (error instanceof OfficialFetchError && error.reason === "deadline") {
     return "deadline";
@@ -124,7 +136,23 @@ function asSource(
     ? publicFormMention(selection.publicForm, page.text)
     : selection.formId && selection.facetId === "documents"
       ? publicFormReference(selection.formId, page.text) : null;
-  const evidenceStart = formMention ? Math.max(0, formMention.index - 1_000) : 0;
+  // Prefer a concrete facet fact over navigation or introductory text. The fetched
+  // text is already bounded; these fixed patterns never include user input.
+  const cues = {
+    overview: [],
+    fees: [/\$\s*\d|\b\d[\d,.]*\s*(?:\$|dollars?\b)/i, /\b(?:fees?|costs?|frais|coûts?|tarifs?)\b/i],
+    documents: [/\b(?:documents?|forms?|photos?|formulaires?|pièces?)\b/i],
+    steps: [/\b(?:steps?|submit|apply|étapes?|soumettre|présenter)\b/i],
+    guarantor: [
+      /\b(?:what your guarantor|who can be (?:a |your )?guarantor|guarantor (?:needs|requirements)|qui peut [eê]tre (?:un |votre )?r[ée]pondant|r[ée]pondant doit)\b/i,
+      /\b(?:guarantors?|r[ée]pondant(?:e)?s?|garant(?:e)?s?)\b/i,
+    ],
+  };
+  const cue = cues[selection.facetId].map((pattern) => pattern.exec(page.text)).find(Boolean);
+  const anchor = selection.facetId === "guarantor"
+    ? cue?.index ?? formMention?.index
+    : formMention?.index ?? cue?.index;
+  const evidenceStart = anchor === undefined ? 0 : Math.max(0, anchor - 1_000);
   return {
     id,
     title: page.title.slice(0, 240),
@@ -154,11 +182,12 @@ export async function lookupOfficialInformation(
     };
   }
   const jurisdiction = selection.jurisdiction;
-  const common: Pick<OfficialLookupSummary, "jurisdiction" | "serviceId" | "facetId" | "formId" | "publicForm" | "method"> = {
+  const common: Pick<OfficialLookupSummary, "jurisdiction" | "serviceId" | "facetId" | "formId" | "publicForm" | "passportMode" | "method"> = {
     jurisdiction,
     serviceId: selection.serviceId,
     facetId: selection.facetId,
     ...(selection.formId ? { formId: selection.formId } : {}),
+    ...(selection.passportMode ? { passportMode: selection.passportMode } : {}),
     ...(selection.publicForm ? { publicForm: selection.publicForm } : {}),
     method: selection.formId && selection.facetId === "documents" ? "official_page" : "search",
   };
@@ -179,7 +208,7 @@ export async function lookupOfficialInformation(
   let stage: "search" | "fetch" = "search";
 
   try {
-    const searchResult = selection.formId && selection.facetId === "documents"
+    const searchResult = selection.formId && selection.facetId === "documents" && !dependencies.discoverRegisteredForms
       ? {
           candidates: [{ url: PUBLIC_FORMS[selection.formId].url, sponsored: false }],
           rejectedSponsored: 0,
@@ -296,8 +325,8 @@ export async function lookupOfficialInformation(
         reason: controller.signal.aborted
           ? "deadline"
           : stage === "search"
-            ? failureReason(error) === "provider_not_configured"
-              ? "provider_not_configured"
+            ? ["provider_not_configured", "search_quota", "search_auth"].includes(failureReason(error))
+              ? failureReason(error)
               : "search_failed"
             : failureReason(error),
         partial: false,
@@ -309,6 +338,26 @@ export async function lookupOfficialInformation(
     clearTimeout(timeout);
     signal?.removeEventListener("abort", abortParent);
   }
+}
+
+export async function lookupOfficialWithSerper(
+  argumentsValue: unknown,
+  signal?: AbortSignal,
+  dependencies: LookupDependencies = {},
+): Promise<OfficialLookupResult> {
+  const direct = await lookupOfficialInformation(argumentsValue, signal, dependencies);
+  if (direct.outcome.status === "verified" ||
+    direct.outcome.status === "clarification_required" ||
+    direct.outcome.method === "search" || signal?.aborted) return direct;
+  const discovered = await lookupOfficialInformation(argumentsValue, signal, {
+    ...dependencies,
+    discoverRegisteredForms: true,
+    search: searchSerperCandidates,
+  });
+  return {
+    ...discovered,
+    outcome: { ...discovered.outcome, method: "search", fallbackReason: direct.outcome.reason },
+  };
 }
 
 export async function lookupOfficialWithFallback(
@@ -323,6 +372,6 @@ export async function lookupOfficialWithFallback(
   const grounded = await fallback(argumentsValue, signal);
   return {
     ...grounded,
-    outcome: { ...grounded.outcome, fallbackReason: direct.outcome.reason },
+    outcome: { ...grounded.outcome, ...(direct.outcome.passportMode ? { passportMode: direct.outcome.passportMode } : {}), fallbackReason: direct.outcome.reason },
   };
 }

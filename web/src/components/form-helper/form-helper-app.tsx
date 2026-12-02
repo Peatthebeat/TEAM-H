@@ -81,7 +81,9 @@ export function FormHelperApp() {
   const navMessagesRef = useRef<ChatMessage[]>([]);
   const docsRef = useRef<DocSession[]>([]);
   const chatRequests = useRef(new Map<string, AbortController>());
+  const lookupScopes = useRef(new Map<string, LookupContext>());
   const contextRequests = useRef(new Map<string, AbortController>());
+  const previousLang = useRef(lang);
 
   useEffect(() => {
     const requests = chatRequests.current;
@@ -155,6 +157,20 @@ export function FormHelperApp() {
     },
     [updateDoc, lang],
   );
+
+  useEffect(() => {
+    if (previousLang.current === lang) return;
+    previousLang.current = lang;
+    requested.current = new Set();
+    setDocs((current) => current.map((doc) => ({
+      ...doc,
+      explanations: {},
+    })));
+
+    const doc = docsRef.current.find((item) => item.key === activeRef.current);
+    const field = doc?.form.fields.find((item) => item.id === doc.selectedId);
+    if (doc && field) void loadExplanation(doc.key, field, doc.form.formNumber);
+  }, [lang, loadExplanation]);
 
   const identifyContext = useCallback(async (key: string, fieldId: string) => {
     const doc = docsRef.current.find((doc) => doc.key === key);
@@ -252,14 +268,7 @@ export function FormHelperApp() {
       const currentMessages = target
         ? docsRef.current.find((doc) => doc.key === target.key)?.messages ?? []
         : navMessagesRef.current;
-      const lastLookup = [...currentMessages].reverse().find((message) => message.role === "assistant")?.lookup;
-      const lookupContext = options?.lookupContext ?? {
-        ...(lastLookup?.serviceId ? { serviceId: lastLookup.serviceId } : {}),
-        ...(lastLookup?.jurisdiction ? { jurisdiction: lastLookup.jurisdiction } : {}),
-        ...(lastLookup?.facetId ? { facetId: lastLookup.facetId } : {}),
-        ...(lastLookup?.formId ? { formId: lastLookup.formId } : {}),
-        ...(lastLookup?.publicForm ? { publicForm: lastLookup.publicForm } : {}),
-      };
+      const lookupContext = options?.lookupContext ?? lookupScopes.current.get(requestKey) ?? {};
 
       const push = (message: ChatMessage) => {
         if (!isCurrent()) return;
@@ -349,7 +358,7 @@ export function FormHelperApp() {
 
       const timeout = window.setTimeout(
         () => controller.abort(),
-        30_000,
+        60_000,
       );
 
       let responseError: ChatMessage["error"] = "connection";
@@ -371,7 +380,7 @@ export function FormHelperApp() {
                 )
               : undefined,
             selectedFieldId: fieldId ?? undefined,
-            history: intent === "field" ? undefined : history,
+            history,
             language: lang,
             lookupContext,
             lookupChoice: options?.lookupChoice,
@@ -410,6 +419,20 @@ export function FormHelperApp() {
             updateMessage(assistantMessageId, { text: completeText });
           } else if (event.type === "lookup") {
             lookupReceived = true;
+            if (isCurrent()) {
+              const { serviceId, jurisdiction, facetId, formId, publicForm, passportMode } = event.outcome;
+              const scope = {
+                ...(serviceId !== undefined && { serviceId }),
+                ...(jurisdiction !== undefined && { jurisdiction }),
+                ...(facetId !== undefined && { facetId }),
+                ...(formId !== undefined && { formId }),
+                ...(publicForm !== undefined && { publicForm }),
+                ...(passportMode !== undefined && { passportMode }),
+              };
+              if (Object.keys(scope).length) {
+                lookupScopes.current.set(target?.key ?? navigatorDocKey.current ?? "navigator", scope);
+              }
+            }
             updateMessage(assistantMessageId, {
               lookup: event.outcome,
               resources: event.sources,
@@ -496,6 +519,9 @@ export function FormHelperApp() {
         tab: fromChat ? "ask" : "field",
       };
       if (fromChat) {
+        const scope = lookupScopes.current.get("navigator");
+        if (scope) lookupScopes.current.set(key, scope);
+        lookupScopes.current.delete("navigator");
         navigatorDocKey.current = key;
         setNavPending(false);
       }
@@ -564,6 +590,9 @@ export function FormHelperApp() {
     const rest = docs.filter((d) => d.key !== key);
     const neighbour = rest[Math.min(idx, rest.length - 1)];
     if (rest.length === 0 && chatOnly) {
+      const scope = lookupScopes.current.get(key);
+      if (scope) lookupScopes.current.set("navigator", scope);
+      else lookupScopes.current.delete("navigator");
       const messages = docs[idx].pending
         ? docs[idx].messages.filter((message, index, all) => index !== all.length - 1 || message.role !== "assistant")
         : docs[idx].messages;
@@ -571,6 +600,7 @@ export function FormHelperApp() {
       setNavMessages(messages);
       setNavPending(false);
     }
+    lookupScopes.current.delete(key);
     setDocs(rest);
     if (activeKey === key) activate(neighbour?.key ?? null);
     requestAnimationFrame(() => {
@@ -584,6 +614,7 @@ export function FormHelperApp() {
   const reset = () => {
     for (const controller of chatRequests.current.values()) controller.abort();
     chatRequests.current.clear();
+    lookupScopes.current.clear();
     for (const controller of contextRequests.current.values()) controller.abort();
     contextRequests.current.clear();
     navMessagesRef.current = [];
@@ -656,15 +687,15 @@ export function FormHelperApp() {
       <button
         type="button"
         onClick={reset}
-        className="group inline-flex min-h-11 cursor-pointer items-center gap-2.5 text-[19px] font-extrabold tracking-[-0.01em] whitespace-nowrap max-sm:mr-auto"
+        aria-label={`${t.brand}${t.brandHome}`}
+        className="group inline-flex min-h-11 cursor-pointer items-center gap-2.5 rounded-sm text-[25px] leading-none font-extrabold tracking-[-0.025em] whitespace-nowrap focus-visible:outline-3 focus-visible:outline-offset-3 focus-visible:outline-ink max-sm:mr-auto"
       >
         <svg width="24" height="28" viewBox="0 0 28 32" aria-hidden="true" focusable="false">
           <rect x="3" y="2" width="22" height="28" rx="2" className="fill-paper stroke-ink" strokeWidth="1.6" />
           <rect x="6" y="11.5" width="16" height="6" className="fill-highlighter" />
           <path d="M8 8h12M8 14.5h10M8 21h12M8 25h8" className="stroke-ink" strokeWidth="1.4" />
         </svg>
-        <span className="underline-offset-[0.2em] group-hover:underline">{t.brand}</span>
-        <span className="sr-only">{t.brandHome}</span>
+        <span aria-hidden="true">form<span className="relative isolate ml-px inline-block px-0.5 before:absolute before:inset-x-0 before:bottom-0 before:-z-10 before:h-[0.46em] before:-rotate-3 before:bg-highlighter group-hover:before:bg-highlighter-deep">ER</span></span>
       </button>
       <p className="flex min-w-0 items-start gap-2 text-[13px] leading-[1.4] text-ink-2 max-sm:order-3 max-sm:w-full sm:mr-auto sm:flex-1">
         <LockIcon className="mt-0.5 size-3.5 flex-none text-ink" strokeWidth={2.25} aria-hidden />
@@ -694,7 +725,7 @@ export function FormHelperApp() {
       return (
         <div className="flex min-h-dvh flex-col desk:h-dvh desk:overflow-hidden">
           {header}
-          <main className="flex min-h-0 flex-1 flex-col bg-desk px-3 py-4 sm:px-7 sm:py-6">
+          <main className="pr-view-enter flex min-h-0 flex-1 flex-col bg-desk px-3 py-4 sm:px-7 sm:py-6">
             <section aria-labelledby="chat-only-title" className="mx-auto flex min-h-0 w-full max-w-[860px] flex-1 flex-col rounded-md border border-rule bg-paper shadow-card">
               <div className="flex flex-none flex-wrap items-center justify-between gap-3 border-b border-rule-2 px-4 py-4 sm:px-5">
                 <div>
@@ -760,7 +791,7 @@ export function FormHelperApp() {
   return (
     <div className="flex min-h-dvh flex-col desk:h-dvh desk:overflow-hidden">
       {header}
-      <main className="pr-workspace flex min-h-0 flex-1 flex-col">
+      <main className="pr-view-enter pr-workspace flex min-h-0 flex-1 flex-col">
         <p className="sr-only" role="status" aria-live="polite">
           {selected ? t.fieldSelected(selected.label, selected.page) : ""}
         </p>
@@ -850,7 +881,7 @@ export function FormHelperApp() {
             id="panel-field"
             aria-labelledby="tab-field"
             hidden={tab !== "field"}
-            className="relative desk:min-h-0 desk:flex-1 desk:overflow-auto"
+            className="pr-tab-panel relative desk:min-h-0 desk:flex-1 desk:overflow-auto"
           >
             <FieldPanel
               fields={form.fields}
@@ -872,7 +903,7 @@ export function FormHelperApp() {
             id="panel-ask"
             aria-labelledby="tab-ask"
             hidden={tab !== "ask"}
-            className="flex-col data-[shown]:flex max-desk:h-[min(640px,88dvh)] desk:min-h-0 desk:flex-1"
+            className="pr-tab-panel flex-col data-[shown]:flex max-desk:h-[min(640px,88dvh)] desk:min-h-0 desk:flex-1"
             data-shown={tab === "ask" ? "" : undefined}
           >
             <ChatPanel

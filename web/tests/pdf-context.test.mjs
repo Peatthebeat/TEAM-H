@@ -23,13 +23,14 @@ function loadModule(path) {
   vm.runInNewContext(outputText, {
     exports,
     URL,
-    process: { env: { GEMINI_API_KEY: "test-only" } },
+    process: { env: { AI_PROVIDER: "gemini", GEMINI_API_KEY: "test-only" } },
     require(name) {
       if (name === "server-only") return {};
       if (name === "@google/genai") return {
         ThinkingLevel: { LOW: "LOW" },
         GoogleGenAI: class {
           models = {
+            generateContent: async (call) => ({ text: JSON.stringify({ mode: "conversation", question: JSON.parse(call.contents).message }) }),
             generateContentStream: async (call) => {
               chatCall = call;
               return (async function* () { yield { text: "Field explanation." }; })();

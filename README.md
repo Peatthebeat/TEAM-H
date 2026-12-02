@@ -1,4 +1,7 @@
-# TEAM-H
+# formER
+
+formER helps people understand government forms and find official service
+instructions. The name stays **formER** in English and French.
 
 Hackathon workspace. The topic, problem, and technology stack are intentionally
 undecided. This repository provides team conventions and documentation
@@ -30,8 +33,9 @@ The MVP lives in [web/](web/) (Next.js 16, TypeScript, Tailwind CSS v4,
 shadcn/ui). See [docs/mvp-design.md](docs/mvp-design.md) and
 [decision 0001](docs/decisions/0001-web-stack-and-ui-kit.md).
 
-- **Prerequisites:** Node.js 20.9 or later and npm (verified with the Node
-  version managed by nvm in WSL Ubuntu 24.04).
+- **Prerequisites:** Node.js 22.13 or later and its matching npm (verified with
+  Node.js 24.22.2). The PDF renderer and other locked dependencies require a
+  newer runtime than Next.js's minimum.
 - **Install:** `cd web && npm ci`
 - **Run locally:** `npm run dev`, then open <http://localhost:3000>. Choose
   **Adult passport application** under **Try a sample form** to use the bundled adult passport
@@ -39,6 +43,8 @@ shadcn/ui). See [docs/mvp-design.md](docs/mvp-design.md) and
 - **Checks:** `npm test`, `npm run typecheck`, `npm run lint` and `npm run build`.
 - **Deployment:** TODO.
 
+`pretypecheck` generates Next.js route types, so `npm run typecheck` also works
+before the first development server or build has run.
 `predev` and `prebuild` copy the matching pdf.js worker and standard fonts
 (including their licenses) into `web/public/`; these generated assets are
 gitignored. PDF rendering uses the bundled fonts rather than relying on system
@@ -47,7 +53,7 @@ an explicit Arial/sans-serif fallback; automatic fallback-metric adjustment is
 disabled because Next.js has no override metrics for this font.
 `npm test` uses Node's built-in runner and the existing TypeScript
 compiler to exercise chat validation, prompts, typed streaming, errors, timeouts,
-cancellation, URL policy, Google grounding metadata, query privacy, and provenance using
+cancellation, URL policy, Serper requests/errors, query privacy, and provenance using
 isolated fakes, chat-only/PDF transitions, plus message/document identity across
 Fast Refresh; it needs no API key or network.
 
@@ -59,74 +65,118 @@ verification:
 export NODE_EXTRA_CA_CERTS=/path/to/your-root-ca.pem
 ```
 
-Chat uses server-side Gemini streaming and needs `GEMINI_API_KEY` (see below).
-During `npm run dev`, the server terminal prints `[gemini]` events for API
+Chat uses server-side Gemini streaming by default and needs `GEMINI_API_KEY`
+(see below). Set `AI_PROVIDER=openai` and provide `OPENAI_API_KEY` to use OpenAI.
+During `npm run dev`, the server terminal prints `[openai]` or `[gemini]` events for API
 requests, streaming responses, completion/errors, and official-information tool
 execution. Logs include the model, enabled tools, validated public lookup
 selections, source counts, token usage when provided, and elapsed time. They
 exclude prompts, answer text, PDF context, API keys, and raw error messages.
-`form-discovery` identifies an ordinary Gemini request for unverified candidate
-page URLs, not a Google Search call. Invalid planner calls now show allowlisted
+Official lookup completion logs include the retrieval method; Serper search is
+server-side and never enables Gemini's built-in Google Search tool.
+Invalid planner calls show allowlisted
 argument values (including `unknown`) and an argument-validation status rather
 than only `selection: null`. Unregistered form labels are redacted from logs.
 These logs are disabled outside development.
-The default is the stable `gemini-3.1-flash-lite`, with low reasoning effort
-to limit cost and latency. It is the cheapest stable thinking model verified
-accessible with the configured account; older 2.5 models returned 404.
-See [decision 0004](docs/decisions/0004-gemini-streaming-chat.md).
-Field-panel explanations also use Gemini and require a key. They use the
+The default model is `gemini-3.1-flash-lite`; `GEMINI_MODEL` can override it.
+Explicitly selecting OpenAI uses `gpt-6-luna`, with low reasoning effort.
+`OPENAI_MODEL` can select another compatible OpenAI Responses API model;
+model availability and quotas depend on the account.
+When explicitly using `AI_PROVIDER=openai`, recover from its quota/rate limits with
+`AI_FALLBACK_PROVIDER=gemini` and provide `GEMINI_API_KEY`. This opt-in fallback
+applies to chat, field explanations and field-context association on OpenAI
+HTTP 429 responses only. It uses `GEMINI_MODEL` (or its default), respects a
+valid OpenAI `Retry-After` delay, and never switches providers after an answer
+has started streaming. Other errors and cancellation still fail explicitly.
+Without this setting, providers never switch automatically.
+See [decision 0010](docs/decisions/0010-openai-default-provider.md).
+Field-panel explanations also use the selected provider and require its key. They use the
 selected field's printed question and instructions, plus curated guidance when
 available. PDF loading and local field-context extraction do not require a key;
-ambiguous contexts can be associated on demand using Gemini.
+ambiguous contexts can be associated on demand using the selected provider.
 
-Service navigation uses **direct official-page lookup first**, with **Google
-Search grounding only as a fallback**. Recognized download questions fetch
-their registered official information page without a search key. Without a
-Brave key, mapped federal services and Saskatchewan Student Aid use their
-mapped official pages. An optional `BRAVE_SEARCH_API_KEY` enables broader
-candidate discovery, followed by the same direct verification. Successful
-direct lookups use freshly retrieved excerpts and normal Gemini synthesis;
-they never consume Google Search grounding quota.
+Chat is conversational with or without a PDF or selected field. A structured,
+model-driven routing step uses the recent conversation and optional form context
+to distinguish general explanations from questions needing official verification;
+it resolves indirect questions to their latest conversational subject for either
+path, without requiring specific follow-up phrases. General concepts, examples and
+rephrasing can use model knowledge, which is not verified official guidance.
+Government rules, eligibility, fees, deadlines, required documents, downloads
+and application procedures still require verified official sources. For example,
+"Who is a guarantor?" can receive a general explanation; "Who qualifies as a
+guarantor for a Canadian passport?" requires official verification. Rephrasing
+government rules also requires verification, not reuse of an old answer as
+evidence. Invalid routing output or provider errors fail explicitly rather than
+silently switching to an unverified answer.
+The routing step adds a bounded model request under the existing 60-second
+deadline. Its rewritten question is conversational reference, not a search query:
+only validated catalog hints can influence public service/topic routing, and
+model-inferred provinces need support in the user's public context. Model text
+cannot introduce a public form identity or a discovery URL.
+See [decision 0011](docs/decisions/0011-natural-conversation-and-official-verification.md).
+
+Service navigation uses **direct official-page lookup first**, with **Serper
+for web search**. Recognized download questions, mapped services and known
+IRCC form-directory entries try their official pages without spending search
+credits. If a mapped page cannot be verified, or no mapping exists, the server
+uses `SERPER_API_KEY` to discover candidate pages. It fetches and verifies each
+admitted candidate before the selected model synthesizes an answer from excerpts.
+Neither Gemini's built-in Google Search tool nor Brave is used. No new SDK or
+dependency is needed.
 
 Forms no longer have to belong to the service catalog. The browser also extracts
 a bounded public title from prominent printed heading text, excluding widget
 text; the server can discover official pages from this title and/or a public
-form number. Without Brave, `CIT` and `IMM` numbers first try IRCC's standard
-form-information directory. Other forms use ordinary Gemini to suggest up to
-two unverified official-page candidates. No claim or URL suggestion becomes
-evidence until its page is fetched and checked. Matching information-page links
+form number. `CIT` and `IMM` numbers first try IRCC's standard form-information
+directory. Other forms use Serper, not model-generated URL guesses.
+No search result becomes evidence until its page is fetched and checked.
+Matching information-page links
 can be followed within the existing five-candidate, three-fetch budget.
 Download pages must identify the exact supplied form number, or match the
 distinctive title terms when no number is available.
 
-If direct lookup fails or finds no usable evidence, it tries Google Search
-grounding through the existing `@google/genai` SDK and `GEMINI_API_KEY`.
-Clarification and user cancellation do not start a fallback. No Vercel AI SDK
-migration is needed. Discovery and search requests contain catalog keywords or
+If a mapped lookup fails or finds no usable evidence, it tries Serper once.
+A lookup that already used Serper is not repeated. Clarification and user
+cancellation do not start a fallback. Discovery and search requests contain catalog keywords or
 the public title (up to 200 characters) and number (up to 32 characters) from a
 blank form, plus the information facet, interface language and jurisdiction when
 known, not chat history, filenames, PDF fields, entered values or arbitrary
 question text. Use blank forms only: printed text in a personalized or flattened
 document may itself contain personal information.
-Google generates its grounding queries from that public context.
+The server builds the query deterministically from that public context and
+the approved `site:` roots, with Canadian search localization and English/French
+interface language. Serper receives the query, not the conversation.
 Service selection and ordinary chat still receive the bounded context described
 in the privacy notice.
 
-For the Google fallback, the app requires actual search/citation metadata, a complete response
-and the associated Search Suggestions. It displays the Google-grounded answer
-with numbered citations, without a second model synthesis or silent memory
-fallback. Sources are labeled **Google Search grounded**, not as pages fetched
-and checked directly by the app. Source language is not guessed from the answer
-language. Google Search Suggestions are displayed in a sandboxed, script-disabled
-frame beside the answer.
-Google retains grounding requests, context and responses for 30 days. Grounding
-can involve multiple provider-generated queries and separate charges. Review
-current Google pricing, data handling and service terms before deployment; see
-[decision 0006](docs/decisions/0006-google-search-grounding.md).
+Serper's organic result URLs are discovery hints only. Ads, snippets, answer
+boxes and generated summaries never become answer evidence. Sources are labeled
+**Live official source** only after successful page retrieval and checks.
+Unavailable search, missing/invalid credentials, exhausted credits/rate limits,
+and failed page verification return explicit lookup states, not answers from
+model memory. Existing Google-grounded messages keep their legacy provenance
+and suggestions display, but new requests do not use that provider.
+Review Serper's credits, limits and data handling before deployment; see
+[decision 0008](docs/decisions/0008-serper-web-search.md).
 
 Recognized form IDs and conversation-scoped service selections resolve questions
 such as "Where do I download this form?" and "What about the fees?". Federal
-programs do not require users to repeat "federal". The service dropdown has been
+programs do not require users to repeat "federal". Lookup scope survives failed
+and field-only answers, follows each document's conversation, and clears on
+**New session**. A new explicitly named form replaces the previous service;
+changing from a federal service to a health card asks for a province or territory.
+Passport renewals retain their own routing and saved links through follow-ups.
+Typed public form references can appear in form/download questions; generic
+identifiers must be explicitly labeled as forms. Requests to rephrase an answer
+and jurisdiction replies retain the earlier user question for synthesis.
+Follow-ups such as "explain in one line" keep their conversational topic in
+English and French, with or without a selected field. Explicit new questions
+resolve their own topic rather than remaining bound to the selected field.
+Government-specific guarantor questions retain a distinct public lookup topic. For passports, they
+fetch the official requirements page and select its guarantor section rather
+than using the general passport overview or the form-download page. A generic
+page without guarantor information cannot end that lookup successfully.
+The service dropdown has been
 removed. An identifiable unregistered form starts discovery automatically,
 searching only the fourteen approved roots when its jurisdiction is unknown.
 Jurisdiction is established from admitted source URLs, not guessed from a
@@ -150,34 +200,30 @@ credentials or cookies, rejects archived/irrelevant pages, and checks recognized
 form references. Excluded downloads are flagged without fetching or emitting
 their URLs. TLS verification remains enabled.
 
-A Google-grounded response citing excluded, sign-in or wrong-jurisdiction
-sources is rejected as a whole; its text is not selectively rewritten.
-Google-generated `site:` queries are a prompt constraint, not a
-provider-enforced allowlist. The application enforces source admission afterward.
-The Google fallback's only citation-resolution request is a manual HEAD request
-to Google's fixed `vertexaisearch.cloud.google.com/grounding-api-redirect/`
-endpoint. It checks the destination without following the redirect or contacting
-the government page, and preserves Google's citation link for the user.
-Google citation URLs are transport references, not additional approved content
-roots. Arbitrary redirects and excluded `.gc.ca` sources remain blocked.
+Serper's `site:` query is a search hint, not a provider-enforced allowlist.
+The application admits only approved URLs and the requested jurisdiction before
+fetching. Sign-in pages, arbitrary redirects and excluded `.gc.ca` sources
+remain blocked.
 
-The total chat deadline remains 30 seconds. Direct lookup has a 10-second
+The total chat deadline is 60 seconds in both the browser and server. Direct lookup has a 10-second
 sub-budget, at most five candidates, three page requests, two concurrent requests
-and three redirects per page. Google fallback has a 20-second sub-budget under
-the same overall deadline, at most eight source entries and bounded
-answer/metadata sizes. Google-grounded pages do not receive independent archive
-or download checks, and Google may not have read their latest complete content.
-Source labels distinguish direct retrieval from Google grounding; fallback
-metadata preserves the original direct failure. Saved guidance stays separately
-labeled and never becomes live evidence.
+and three redirects per page. A Serper fallback gets a separate 10-second
+search-and-verification budget under the same overall deadline. There is at most
+one Serper request per lookup; its JSON body is limited to 256 KB and five
+organic candidates. Fallback metadata preserves the original direct failure.
+Saved guidance stays separately labeled and never becomes live evidence.
 
 Switching to mobile data/hotspot may avoid a network's TLS-inspecting proxy.
 The application does not change networking or trust stores, and does not
-disable certificate verification. If direct retrieval still fails and Google's
-quota is exhausted, both attempts are reported as unavailable.
+disable certificate verification. Serper does not repair government-page TLS
+failures: if discovered pages also cannot be verified, the lookup reports that
+failure instead of answering from search snippets.
 Interrupted responses preserve partial text and sources, mark the answer
 incomplete, and provide retry; missing setup is not disguised as a retryable
-network problem. Suggestions and recovery controls follow the interface language.
+network problem. After official pages are verified, generated answers stream as
+complete words and citation/link constructs arrive rather than waiting for the
+whole answer. Unverified citations and model-written URLs are filtered before
+text is sent. Suggestions and recovery controls follow the interface language.
 Starter suggestions yield space after the first question. Expandable AI/search
 privacy details and a scrollable panel preserve a readable mobile answer area;
 the personal-information warning remains visible in the shared header, rather
@@ -192,9 +238,12 @@ in chat, filenames or field labels. Responses are not official guidance and can
 be wrong; verify government requirements using the linked official guide.
 
 **Ask about this field** sends only the selected field's metadata and document
-identity (form number, filename and page count), without other fields or earlier
-chat messages. Regular chat follow-ups and form overviews retain the broader
-form context.
+identity (form number, title, filename and page count), plus the bounded recent
+conversation, without other fields. It focuses the newly selected field without
+discarding history. Regular chat and form overviews retain the broader form
+context. The **Field context** badge is optional reference: clear it without
+resetting the conversation, or ask about a different subject while it remains
+selected. New government-rule questions still use official lookup.
 
 You can keep up to five PDFs open as document tabs. **Add PDF** opens
 another, and each tab has its own close button. The button to the left of
@@ -204,6 +253,15 @@ request time; existing answers are not retranslated. New field explanations also
 use the selected language; curated source material and linked resources retain
 their original language. The
 French copy is a draft and needs review by a fluent speaker.
+
+The landing page's service-directory and illustrative margin-note links open
+the corresponding official English or French pages for the selected language,
+including localized department abbreviations. The bundled PPTC 153 sample
+remains English and is labeled accordingly in French.
+Each PDF can be up to 10 MB (10 × 1024 × 1024 bytes), inclusive, with up to
+five documents open at once. Use blank, fillable PDFs; scanned, flattened,
+password-protected and XFA-only forms are not supported for field explanations.
+The header and browser tab share the highlighted-paper logo.
 
 Choose **Start with just chat** on the landing page to ask questions without a
 PDF. **Add PDF** in chat opens the existing document preview, fields and details
@@ -250,19 +308,26 @@ cp -n .env.example .env.local
 ```
 
 Set `GEMINI_API_KEY` to a Google AI Studio key in that ignored local file or in
-your deployment's server-side secret store. Successful direct-page lookup needs
-ordinary Gemini generation, not Google Search quota. For the Google fallback,
-the key's project must have grounding access and sufficient quota/billing.
-Ordinary Gemini generation working does not prove that search quota is
-available. `BRAVE_SEARCH_API_KEY` is optional for broader first-attempt
-discovery; mapped pages and recognized downloads work without it.
-`GEMINI_MODEL` optionally overrides
-`gemini-3.1-flash-lite`. Never prefix any key with `NEXT_PUBLIC_`.
-Next.js loads `.env.local`; restart the server after changing it. Never commit
-actual credentials. The root [.env.example](.env.example) remains a generic
-workspace template, not the web app's configuration.
+your deployment's server-side secret store. The default `AI_PROVIDER=gemini`
+uses `GEMINI_MODEL=gemini-3.1-flash-lite`. To use OpenAI instead, set
+`AI_PROVIDER=openai` and `OPENAI_API_KEY`; `OPENAI_MODEL` optionally overrides
+`gpt-6-luna`. A key for the unselected provider is not required and is never
+used automatically unless the OpenAI quota fallback is explicitly enabled.
+Invalid provider names return the same configuration error as a missing key.
+Set `SERPER_API_KEY` to your Serper
+key for search discovery and failed mapped-page lookups. Mapped pages and
+recognized downloads work without a search key if direct verification succeeds.
+`web/.env` is also supported; keep existing secrets there if already configured.
+Search consumes Serper credits; the selected AI provider's generation charges
+and quotas apply to planning, field assistance and answers. OpenAI requests set
+`store: false`; this does not change the provider's other data-retention policies.
+Never prefix any key with `NEXT_PUBLIC_`.
+Next.js loads `.env*` from `web/`, with `.env.local` taking precedence over
+`.env`; restart the server after changing configuration. Never commit actual
+credentials. The root [.env.example](.env.example) lists the same variable names
+for reference; the running app does not load environment files from the root.
 
-Chat has a 30-second deadline. Missing `GEMINI_API_KEY` returns 503; a Gemini
+Chat has a 60-second deadline. A missing selected-provider key returns 503; a provider
 startup failure before streaming returns 502, and deadline expiry before
 streaming returns 504. After a failed direct attempt, Google search quota
 exhaustion produces an explicit `grounding_quota` state with the original
@@ -330,7 +395,7 @@ The script includes tracked text files only, skips binary and ignored files, and
 - [.env.example](.env.example): safe environment configuration template.
 - [docs/decisions/](docs/decisions/): decision records.
 - [docs/research/](docs/research/): research notes and sources.
-- [web/](web/): Next.js app for the Form Helper MVP.
+- [web/](web/): Next.js app for the formER MVP.
 - [DESIGN.md](DESIGN.md): the visual system (Paper Route workspace, decision 0003,
   and the concept 1 Marginalia landing page).
 - [design-explorations/](design-explorations/): six static UI direction

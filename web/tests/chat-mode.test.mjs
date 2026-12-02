@@ -29,7 +29,7 @@ vm.runInNewContext(compile("../src/components/form-helper/i18n.ts") + "\nexports
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 const pdf = { name: "test.pdf", size: 8, arrayBuffer: async () => new TextEncoder().encode("%PDF-1.7").buffer };
 
-function mount({ language = "en", failPdf = false } = {}) {
+function mount({ language = "en", failPdf = false, fields = [] } = {}) {
   const slots = [];
   let cursor = 0;
   let effects = [];
@@ -67,7 +67,7 @@ function mount({ language = "en", failPdf = false } = {}) {
     "@/lib/field-context": { summarizeField: (field) => field },
     "@/lib/pdf/extract": { loadForm: async (_data, fileName) => {
       if (failPdf) throw new Error("Unreadable PDF");
-      return { fileName, pageCount: 1, fields: [], doc: { loadingTask: { destroy() {} } } };
+      return { fileName, pageCount: 1, fields, doc: { loadingTask: { destroy() {} } } };
     } },
     "./i18n": { useI18n: () => ({ lang: language, t: translations.dicts[language] }), setLang() {} },
     "./styles": {},
@@ -84,6 +84,7 @@ function mount({ language = "en", failPdf = false } = {}) {
     window: { setTimeout, clearTimeout, scrollTo() {}, matchMedia: () => ({ matches: true }) },
     requestAnimationFrame: (fn) => fn(),
     fetch: async (url, options) => {
+      if (url === "/api/explain") return { ok: true, json: async () => ({ meaning: "Field explanation." }) };
       calls.push({ url, ...options, payload: JSON.parse(options.body) });
       let controller;
       const body = new ReadableStream({ start(value) { controller = value; } });
@@ -93,6 +94,8 @@ function mount({ language = "en", failPdf = false } = {}) {
       );
       streams.push({
         write: (text) => frame({ type: "delta", text }),
+        lookup: (outcome) => frame({ type: "lookup", outcome, sources: [] }),
+        interrupt: () => controller.close(),
         end: () => {
           frame({ type: "complete", complete: true });
           controller.close();
@@ -136,6 +139,156 @@ function mount({ language = "en", failPdf = false } = {}) {
       render();
     },
   };
+}
+
+test("asking about new fields retains history and clearing field context does not reset conversation", async () => {
+  const fields = ["Name", "Signature"].map((label, index) => ({
+    id: `field-${index}`, label, type: "text", page: 1, section: "",
+    context: { status: "resolved", source: "layout", question: label, instructions: [] },
+  }));
+  const app = mount({ fields });
+  app.start();
+  await app.upload();
+  app.streams[0].write("A form overview.");
+  app.streams[0].end();
+  await settle();
+  app.render();
+  for (const [index, field] of fields.entries()) {
+    app.component("FieldPanel").onAsk(field);
+    await settle();
+    const payload = app.calls[index + 1].payload;
+    assert.equal(payload.intent, "field");
+    assert.equal(payload.selectedFieldId, field.id);
+    assert.deepEqual(payload.form.fields.map((item) => item.id), [field.id]);
+    assert.ok(payload.history.some((turn) => turn.text === "A form overview."));
+    if (index) assert.ok(payload.history.some((turn) => turn.text === "Previous field explanation."));
+    app.streams[index + 1].write("Previous field explanation.");
+    app.streams[index + 1].end();
+    await settle();
+    app.render();
+  }
+  app.component("ChatPanel").onClearAsking();
+  app.render();
+  app.component("ChatPanel").onSend("Switch topics: what is a guarantor?");
+  await settle();
+  assert.equal(app.calls[3].payload.selectedFieldId, undefined);
+  assert.ok(app.calls[3].payload.history.some((turn) => turn.text === "Previous field explanation."));
+  app.streams[3].end();
+  await settle();
+  app.reset();
+});
+
+test("lookup scope survives interrupted and metadata-only answers and changes with the topic", async () => {
+  const app = mount();
+  app.start();
+  app.component("ChatPanel").onSend("Passport fees");
+  await settle();
+  app.streams[0].lookup({ status: "verified", reason: "ok", partial: false, serviceId: "passport", jurisdiction: "federal", facetId: "fees", passportMode: "renewal" });
+  app.streams[0].end();
+  await settle();
+  app.render();
+  app.component("ChatPanel").onSend("What documents do I need?");
+  await settle();
+  app.streams[1].interrupt();
+  await settle();
+  app.render();
+  app.component("ChatPanel").onSend("What about the fees?");
+  await settle();
+  assert.deepEqual(app.calls[2].payload.lookupContext, { serviceId: "passport", jurisdiction: "federal", facetId: "fees", passportMode: "renewal" });
+  app.streams[2].lookup({ status: "clarification_required", reason: "invalid_selection", partial: false });
+  app.streams[2].end();
+  await settle();
+  app.render();
+  app.component("ChatPanel").onSend("Still passport?");
+  await settle();
+  assert.equal(app.calls[3].payload.lookupContext.serviceId, "passport");
+  app.streams[3].lookup({ status: "verified", reason: "ok", partial: false, serviceId: "pension", jurisdiction: "federal" });
+  app.streams[3].end();
+  await settle();
+  app.render();
+  app.component("ChatPanel").onSend("And fees?");
+  await settle();
+  assert.deepEqual(app.calls[4].payload.lookupContext, { serviceId: "pension", jurisdiction: "federal" });
+  app.reset();
+  app.start();
+  app.component("ChatPanel").onSend("A new question");
+  await settle();
+  assert.deepEqual(app.calls[5].payload.lookupContext, {});
+  app.reset();
+});
+
+test("lookup scopes migrate with conversations and remain isolated between documents", async () => {
+  const app = mount();
+  app.start();
+  app.component("ChatPanel").onSend("Passport fees");
+  await settle();
+  app.streams[0].lookup({ status: "verified", reason: "ok", partial: false, serviceId: "passport", jurisdiction: "federal" });
+  app.streams[0].end();
+  await settle();
+  app.render();
+  await app.upload();
+  assert.equal(app.calls[1].payload.lookupContext.serviceId, "passport");
+  app.streams[1].end();
+  await settle();
+  app.render();
+  const first = app.component("FormViewer").activeKey;
+  await app.component("FormViewer").onFile({ ...pdf, name: "other.pdf" });
+  app.render();
+  assert.deepEqual(app.calls[2].payload.lookupContext, {});
+  app.streams[2].lookup({ status: "verified", reason: "ok", partial: false, serviceId: "pension", jurisdiction: "federal" });
+  app.streams[2].end();
+  await settle();
+  app.render();
+  const second = app.component("FormViewer").activeKey;
+  app.component("FormViewer").onSwitch(first);
+  app.render();
+  app.component("ChatPanel").onSend("Follow up");
+  await settle();
+  assert.equal(app.calls[3].payload.lookupContext.serviceId, "passport");
+  app.streams[3].end();
+  await settle();
+  app.render();
+  app.component("FormViewer").onClose(second);
+  app.render();
+  app.component("FormViewer").onClose(first);
+  app.render();
+  app.component("ChatPanel").onSend("Back in chat");
+  await settle();
+  assert.equal(app.calls[4].payload.lookupContext.serviceId, "passport");
+  app.reset();
+});
+
+for (const language of ["en", "fr"]) {
+  test(`header uses the formER name and localized home label in ${language}`, () => {
+    const app = mount({ language });
+    assert.ok(app.find((node) =>
+      node.type === "button" &&
+      node.props["aria-label"] === `formER${language === "en" ? ", home" : ", accueil"}`,
+    ));
+  });
+
+  test(`10 MB upload boundary matches the requirement in ${language}`, async () => {
+    const app = mount({ language });
+    const data = new Uint8Array(10 * 1024 * 1024);
+    data.set(new TextEncoder().encode("%PDF-1.7"));
+    await app.component("Landing").onFile({
+      name: "limit.pdf", size: data.byteLength, arrayBuffer: async () => data.buffer,
+    });
+    app.render();
+    assert.equal(app.errors.length, 0);
+    assert.ok(app.component("FormViewer"));
+    app.streams[0].end();
+    await settle();
+    const rejected = mount({ language });
+    await rejected.component("Landing").onFile({
+      name: "too-large.pdf", size: data.byteLength + 1,
+      arrayBuffer: async () => assert.fail("Oversized PDFs must be rejected before reading"),
+    });
+    assert.equal(rejected.errors.length, 1);
+    assert.equal(rejected.errors[0][0], translations.dicts[language].tooLargeTitle);
+    assert.match(rejected.errors[0][1].description,
+      language === "en" ? /10 MB or less/ : /10 Mo ou moins/);
+  });
 }
 
 test("landing starts chat without a PDF; requests omit form context", async () => {

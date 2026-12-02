@@ -70,7 +70,7 @@ export const SERVICE_CATALOG = {
 } as const;
 
 export type ServiceId = keyof typeof SERVICE_CATALOG;
-export type FacetId = "overview" | "steps" | "fees" | "documents";
+export type FacetId = "overview" | "steps" | "fees" | "documents" | "guarantor";
 
 export const PUBLIC_FORMS = {
   pptc153: {
@@ -128,6 +128,7 @@ export function validatePublicForm(value: unknown): PublicFormIdentity | null {
 
 export interface LookupContext {
   serviceId?: ServiceId;
+  passportMode?: "new" | "renewal";
   jurisdiction?: JurisdictionId;
   facetId?: FacetId;
   formId?: PublicFormId;
@@ -139,7 +140,7 @@ export type LookupChoice = Pick<LookupContext, "serviceId" | "jurisdiction">;
 export function validateLookupChoice(value: unknown): LookupChoice | null {
   const context = validateLookupContext(value);
   if (!context || Object.keys(context).length === 0 ||
-    context.formId !== undefined || context.facetId !== undefined || context.publicForm !== undefined) return null;
+    context.formId !== undefined || context.facetId !== undefined || context.publicForm !== undefined || context.passportMode !== undefined) return null;
   return context;
 }
 
@@ -168,6 +169,7 @@ const FACETS: Record<FacetId, { en: string; fr: string }> = {
   steps: { en: "how to apply application steps", fr: "comment présenter une demande étapes" },
   fees: { en: "fees costs", fr: "frais coûts" },
   documents: { en: "required documents forms", fr: "formulaires documents requis" },
+  guarantor: { en: "guarantor role and requirements", fr: "rôle et exigences du répondant" },
 };
 
 const FACET_CUES: Record<FacetId, string[]> = {
@@ -175,6 +177,7 @@ const FACET_CUES: Record<FacetId, string[]> = {
   steps: ["how to", "how do", "apply", "application steps", "renew", "steps", "comment", "demande", "renouvel", "étapes"],
   fees: ["fee", "fees", "cost", "price", "how much", "pay", "frais", "coût", "cout", "prix", "combien"],
   documents: ["document", "form", "proof", "what do i need", "required", "documents", "formulaire", "preuve", "pièce", "requis", "download", "télécharger", "téléchargement"],
+  guarantor: ["guarantor", "guarantors", "répondant", "répondants", "répondante", "répondantes", "garant", "garants", "garante", "garantes"],
 };
 
 const JURISDICTION_KEYWORDS: Record<JurisdictionId, { en: string; fr: string }> = {
@@ -202,14 +205,14 @@ export type LookupSelection = {
   facetId: FacetId;
   language: "en" | "fr";
 } & (
-  { serviceId: ServiceId; jurisdiction: JurisdictionId; formId?: PublicFormId; publicForm?: never } |
-  { publicForm: PublicFormIdentity; jurisdiction?: JurisdictionId; serviceId?: never; formId?: never }
+  { serviceId: ServiceId; jurisdiction: JurisdictionId; formId?: PublicFormId; passportMode?: "new" | "renewal"; publicForm?: never } |
+  { publicForm: PublicFormIdentity; jurisdiction?: JurisdictionId; serviceId?: never; formId?: never; passportMode?: never }
 );
 
 export function validateLookupContext(value: unknown): LookupContext | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const object = value as Record<string, unknown>;
-  if (Object.keys(object).some((key) => !["serviceId", "jurisdiction", "facetId", "formId", "publicForm"].includes(key))) return null;
+  if (Object.keys(object).some((key) => !["serviceId", "jurisdiction", "facetId", "formId", "publicForm", "passportMode"].includes(key))) return null;
   const serviceId = SERVICE_IDS.find((id) => id === object.serviceId);
   const jurisdiction = JURISDICTION_IDS.find((id) => id === object.jurisdiction);
   const facetId = FACET_IDS.find((id) => id === object.facetId);
@@ -220,13 +223,17 @@ export function validateLookupContext(value: unknown): LookupContext | null {
     (object.jurisdiction !== undefined && !jurisdiction) ||
     (object.facetId !== undefined && !facetId) ||
     (object.formId !== undefined && !formId) ||
-    (object.publicForm !== undefined && (!publicForm || serviceId || formId))
+    (object.publicForm !== undefined && (!publicForm || serviceId || formId)) ||
+    (object.passportMode !== undefined && (serviceId !== "passport" ||
+      (object.passportMode !== "new" && object.passportMode !== "renewal") || !!publicForm ||
+      (object.passportMode === "renewal" && formId === "pptc153")))
   ) return null;
   return {
     ...(serviceId ? { serviceId } : {}),
     ...(jurisdiction ? { jurisdiction } : {}),
     ...(facetId ? { facetId } : {}),
     ...(formId ? { formId } : {}),
+    ...(object.passportMode === "new" || object.passportMode === "renewal" ? { passportMode: object.passportMode } : {}),
     ...(publicForm ? { publicForm } : {}),
   };
 }
@@ -249,7 +256,7 @@ export function validateLookupSelection(value: unknown): LookupSelection | null 
     };
   }
   if (
-    Object.keys(object).filter((key) => key !== "formId").sort().join(",") !==
+    Object.keys(object).filter((key) => key !== "formId" && key !== "passportMode").sort().join(",") !==
     ["facetId", "jurisdiction", "language", "serviceId"].sort().join(",") ||
     typeof object.serviceId !== "string" ||
     !SERVICE_IDS.includes(object.serviceId as ServiceId) ||
@@ -266,6 +273,7 @@ export function validateLookupSelection(value: unknown): LookupSelection | null 
     jurisdiction: object.jurisdiction,
     facetId: object.facetId,
     ...(object.formId !== undefined ? { formId: object.formId } : {}),
+    ...(object.passportMode !== undefined ? { passportMode: object.passportMode } : {}),
   });
   if (!context?.serviceId || !context.jurisdiction || !context.facetId) return null;
   if (context.formId) {
@@ -278,6 +286,7 @@ export function validateLookupSelection(value: unknown): LookupSelection | null 
     facetId: context.facetId,
     language: object.language,
     ...(context.formId ? { formId: context.formId } : {}),
+    ...(context.passportMode ? { passportMode: context.passportMode } : {}),
   };
 }
 
@@ -292,8 +301,9 @@ export function buildCanonicalQuery(selection: LookupSelection): string {
   const service = SERVICE_CATALOG[selection.serviceId];
   const jurisdiction = JURISDICTION_KEYWORDS[selection.jurisdiction];
   const terms = selection.language === "fr"
-    ? [jurisdiction.fr, ...service.keywordsFr, facet.fr]
-    : [jurisdiction.en, ...service.keywords, facet.en];
+    ? [jurisdiction.fr, ...service.keywordsFr.filter((term) => selection.passportMode !== "renewal" || term !== "PPTC 153"), facet.fr]
+    : [jurisdiction.en, ...service.keywords.filter((term) => selection.passportMode !== "renewal" || term !== "PPTC 153"), facet.en];
+  if (selection.passportMode === "renewal") terms.push(selection.language === "fr" ? "renouvellement" : "renewal");
   if (selection.formId) terms.push(PUBLIC_FORMS[selection.formId].formNumber);
   return terms.join(" ").replace(/\s+/g, " ").trim().slice(0, 240);
 }
@@ -307,12 +317,16 @@ export function containsPhrase(text: string, phrase: string): boolean {
   return new RegExp(`(?:^|[^a-z0-9])${escaped}(?:$|[^a-z0-9])`).test(text);
 }
 
+export function facetMatchesText(message: string, facetId: FacetId): boolean {
+  const text = normalizedText(message);
+  return FACET_CUES[facetId].some((cue) => containsPhrase(text, cue));
+}
+
 export function requestedFacet(message: string): FacetId {
   const text = normalizedText(message);
   if (/\b(download|telecharger|telechargement)\b/.test(text)) return "documents";
-  const matches = FACET_IDS.filter((id) => id !== "overview" &&
-    FACET_CUES[id].some((cue) => containsPhrase(text, cue)),
-  );
+  if (facetMatchesText(text, "guarantor")) return "guarantor";
+  const matches = FACET_IDS.filter((id) => id !== "overview" && facetMatchesText(text, id));
   return matches.length === 1 ? matches[0] : "overview";
 }
 
@@ -332,9 +346,7 @@ export function selectionIsExplicit(
   const mentionedServices = SERVICE_IDS.filter((serviceId) =>
     serviceMatchesText(text, serviceId),
   );
-  const matchingFacets = FACET_IDS.filter((facetId) =>
-    FACET_CUES[facetId].some((cue) => containsPhrase(text, cue)),
-  );
+  const matchingFacets = FACET_IDS.filter((facetId) => facetMatchesText(text, facetId));
   return mentionedServices.length === 1 &&
     mentionedServices[0] === selection.serviceId &&
     matchingFacets.length === 1 &&

@@ -65,6 +65,40 @@ const lookupImports = {
 };
 const lookup = loadModule("../src/lib/official/lookup.ts", lookupImports);
 
+test("guarantor lookup rejects generic service pages and keeps the relevant section of long official pages", async () => {
+  const selection = { serviceId: "passport", jurisdiction: "federal", facetId: "guarantor", language: "en", formId: "pptc153" };
+  const url = "https://www.canada.ca/en/immigration-refugees-citizenship/services/canadian-passports/new-adult-passport/required-documents-photos.html";
+  const evidence = "What your guarantor needs to do and who can be one. A guarantor confirms your identity for the passport application.";
+  const dependencies = {
+    search: async () => ({ candidates: [{ url, sponsored: false }], rejectedSponsored: 0 }),
+    fetchPage: async () => ({
+      url, title: "What you need to apply for a passport", language: "en-CA",
+      text: "Form ABC 123. You need documents, photos and a guarantor. " + "General passport application information. ".repeat(200) + evidence,
+    }),
+  };
+  const result = await lookup.lookupOfficialInformation(selection, undefined, dependencies);
+  assert.equal(result.outcome.status, "verified");
+  assert.ok(result.sources[0].evidence.includes(evidence), "Keep the guarantor section instead of clipping it out");
+  assert.ok(result.sources[0].evidence.length <= 4_000);
+  const irrelevant = await lookup.lookupOfficialInformation(selection, undefined, {
+    ...dependencies,
+    fetchPage: async () => ({
+      url, title: "Canadian passports", text: "Apply for a Canadian passport and find application information.", language: "en-CA",
+    }),
+  });
+  assert.equal(irrelevant.outcome.status, "no_verified_results");
+  assert.equal(irrelevant.outcome.reason, "no_relevant_pages");
+  const publicSelection = { publicForm: { number: "ABC 123" }, facetId: "guarantor", language: "en" };
+  const publicResult = await lookup.lookupOfficialInformation(publicSelection, undefined, dependencies);
+  assert.equal(publicResult.outcome.status, "verified");
+  assert.ok(publicResult.sources[0].evidence.includes(evidence));
+  const genericFormPage = await lookup.lookupOfficialInformation(publicSelection, undefined, {
+    ...dependencies,
+    fetchPage: async () => ({ url, title: "ABC 123 application", text: "Download ABC 123 here.", language: "en-CA" }),
+  });
+  assert.equal(genericFormPage.outcome.reason, "no_relevant_pages");
+});
+
 test("uncatalogued forms directly verify matching pages without assuming a jurisdiction", async () => {
   const selection = {
     publicForm: { number: "CIT 0001", title: "Application for citizenship certificate for adults and minors" },
@@ -612,8 +646,8 @@ test("archived pages are not current evidence and fetch budgets disclose partial
 });
 
 test("missing provider credential is an explicit unavailable outcome", async () => {
-  const previous = process.env.BRAVE_SEARCH_API_KEY;
-  delete process.env.BRAVE_SEARCH_API_KEY;
+  const previous = process.env.SERPER_API_KEY;
+  delete process.env.SERPER_API_KEY;
   try {
     const result = await lookup.lookupOfficialInformation(
       { serviceId: "health_card", jurisdiction: "on", facetId: "overview", language: "en" },
@@ -623,26 +657,24 @@ test("missing provider credential is an explicit unavailable outcome", async () 
     assert.equal(result.outcome.reason, "provider_not_configured");
     assert.equal(result.sources.length, 0);
   } finally {
-    if (previous === undefined) delete process.env.BRAVE_SEARCH_API_KEY;
-    else process.env.BRAVE_SEARCH_API_KEY = previous;
+    if (previous === undefined) delete process.env.SERPER_API_KEY;
+    else process.env.SERPER_API_KEY = previous;
   }
 });
 
-test("Brave adapter sends canonical catalog keywords, not user-supplied canaries", async () => {
+test("Serper adapter sends canonical catalog keywords, not user-supplied canaries", async () => {
   const calls = [];
   const originalFetch = globalThis.fetch;
-  const originalKey = process.env.BRAVE_SEARCH_API_KEY;
-  process.env.BRAVE_SEARCH_API_KEY = "test-only";
+  const originalKey = process.env.SERPER_API_KEY;
+  process.env.SERPER_API_KEY = "test-only";
   globalThis.fetch = async (input, init) => {
     calls.push({ url: new URL(input), init });
     return new Response(JSON.stringify({
-      web: {
-        results: [
-          { url: "https://www.ontario.ca/page", is_sponsored: true },
-          { url: "https://www.ontario.ca/info", is_sponsored: false },
-          { url: "https://evil.test/summary", is_sponsored: false },
-        ],
-      },
+      organic: [
+        { link: "https://www.ontario.ca/page", is_sponsored: true },
+        { link: "https://www.ontario.ca/info", is_sponsored: false },
+        { link: "https://evil.test/summary", is_sponsored: false },
+      ],
       summary: { text: "AI answer must not be used" },
     }), { status: 200, headers: { "content-type": "application/json" } });
   };
@@ -652,8 +684,8 @@ test("Brave adapter sends canonical catalog keywords, not user-supplied canaries
       new AbortController().signal,
     );
     assert.equal(calls.length, 1);
-    assert.equal(calls[0].url.origin, "https://api.search.brave.com");
-    const query = calls[0].url.searchParams.get("q");
+    assert.equal(calls[0].url.origin, "https://google.serper.dev");
+    const query = JSON.parse(calls[0].init.body).q;
     assert.match(query, /^site:ontario\.ca Ontario health card health coverage how to apply application steps$/);
     assert.doesNotMatch(query, /PERSONAL-CANARY|file\.pdf|chat-history/);
     assert.equal(calls[0].init.cache, "no-store");
@@ -665,8 +697,8 @@ test("Brave adapter sends canonical catalog keywords, not user-supplied canaries
     ]);
   } finally {
     globalThis.fetch = originalFetch;
-    if (originalKey === undefined) delete process.env.BRAVE_SEARCH_API_KEY;
-    else process.env.BRAVE_SEARCH_API_KEY = originalKey;
+    if (originalKey === undefined) delete process.env.SERPER_API_KEY;
+    else process.env.SERPER_API_KEY = originalKey;
   }
 });
 
@@ -770,9 +802,9 @@ test("the direct sub-budget expires without aborting the parent's Google fallbac
   assert.equal(result.outcome.fallbackReason, "deadline");
 });
 
-test("mapped personal income tax lookup works without Brave or Google when direct fetch succeeds", async () => {
-  const previous = process.env.BRAVE_SEARCH_API_KEY;
-  delete process.env.BRAVE_SEARCH_API_KEY;
+test("mapped personal income tax lookup works without a search key when direct fetch succeeds", async () => {
+  const previous = process.env.SERPER_API_KEY;
+  delete process.env.SERPER_API_KEY;
   try {
     const result = await lookup.lookupOfficialWithFallback(
       { serviceId: "income_tax", jurisdiction: "federal", facetId: "overview", language: "en" },
@@ -787,7 +819,42 @@ test("mapped personal income tax lookup works without Brave or Google when direc
     assert.equal(result.outcome.status, "verified");
     assert.match(result.sources[0].url, /personal-income-tax/);
   } finally {
-    if (previous === undefined) delete process.env.BRAVE_SEARCH_API_KEY;
-    else process.env.BRAVE_SEARCH_API_KEY = previous;
+    if (previous === undefined) delete process.env.SERPER_API_KEY;
+    else process.env.SERPER_API_KEY = previous;
   }
+});
+
+
+test("facet evidence selects late facts within the budget and falls back deterministically", async () => {
+  const url = "https://www.canada.ca/en/services/taxes/income-tax.html";
+  const selection = { serviceId: "income_tax", jurisdiction: "federal", facetId: "fees", language: "en" };
+  const find = async (text, facetId = "fees") => lookup.lookupOfficialInformation(
+    { ...selection, facetId }, undefined, {
+      search: async () => ({ candidates: [{ url, sponsored: false }], rejectedSponsored: 0 }),
+      fetchPage: async () => ({ url, title: "Personal income tax", text, language: "en-CA" }),
+    },
+  );
+  const filler = "General information. ".repeat(280);
+  const result = await find(`${filler}The filing fee is $123. ${"More information. ".repeat(100)}`);
+  assert.equal(result.outcome.status, "verified");
+  assert.match(result.sources[0].evidence, /fee is \$123/);
+  assert.ok(result.sources[0].evidence.length <= 4000);
+  const noMatch = `${filler}End of page.`;
+  const fallback = await find(noMatch);
+  assert.equal(fallback.sources[0].evidence, noMatch.slice(0, 4000));
+  const steps = await find(`${filler}Submit your application by mail.`, "steps");
+  assert.match(steps.sources[0].evidence, /Submit your application/);
+  const documents = await find(`${filler}Documents required include a photo.`, "documents");
+  assert.match(documents.sources[0].evidence, /Documents required/);
+});
+
+test("document evidence remains anchored at the exact form reference", async () => {
+  const url = catalog.PUBLIC_FORMS.sk154091.url;
+  const text = `${"General student aid information. ".repeat(180)}154091 Full-Time Saskatchewan Student Aid application.`;
+  const result = await lookup.lookupOfficialInformation(studentSelection, undefined, {
+    fetchPage: async () => ({ url, title: "Student aid", text, language: "en-CA" }),
+  });
+  assert.equal(result.outcome.status, "verified");
+  assert.match(result.sources[0].evidence, /154091/);
+  assert.ok(result.sources[0].evidence.length <= 4000);
 });

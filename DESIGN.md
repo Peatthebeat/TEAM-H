@@ -1,5 +1,5 @@
 ---
-name: Form Helper
+name: formER
 description: Understand a government form, one field at a time.
 colors:
   desk: "#f3f5f7"
@@ -109,7 +109,12 @@ components:
     rounded: "{rounded.md}"
 ---
 
-# Design System: Form Helper
+# Design System: formER
+
+The product name is **formER** in both interface languages. Its header wordmark
+uses the existing heavy Atkinson type at 25px, with a small yellow highlighter
+swipe beneath **ER**. Keep the highlighted-paper document mark; the browser's
+SVG and ICO icons use the same mark and palette.
 
 The workspace reference implementation is
 [design-explorations/06-paper-route.html](design-explorations/06-paper-route.html),
@@ -233,12 +238,16 @@ counts and example values.
   brand, toggle and button fit on one row.
 - **Landing (Marginalia):** a maximum width of 1440px in a 2fr / 1fr grid
   with a 56px gap. An illustrative passport sheet and three margin notes
-  sit on the left; the hero, folded-paper upload control, working sample
-  and privacy notes sit on the right. Leader lines attach to the measured
+  sit on the left; the hero, folded-paper upload control and working sample
+  sit on the right. Below the preview, a "What formER does" list fills the
+  left column with four short feature points (two columns, one below 860px)
+  and an expandable "How chat and search use data" section that keeps the
+  full privacy and AI disclosure. Leader lines attach to the measured
   field edges and note headings, not fixed SVG coordinates. Only date of
   birth is selected; the three explained fields carry visited checks.
   At 1180px, the right column is 340px and the gaps narrow. At 1100px or
-  below, the upload column comes first, followed by the study copy.
+  below, the upload column comes first, followed by the study copy and
+  the feature list.
   At 860px or below, notes stack below the paper and connectors disappear.
   The service directory uses pencil-blue links, dotted leaders and department
   abbreviations, with keyword search. The existing service navigator remains
@@ -255,8 +264,14 @@ counts and example values.
   Margin notes and connectors resolve together over 220ms, and the selected
   date-of-birth field gets a 350ms highlighter swipe; the sequence finishes
   within 800ms. The hero and upload remain available throughout. Supporting
-  motion is limited to 150ms control-colour feedback, a 3px upload-icon nudge
-  on hover/focus/drag, and a 180ms fade when opening the service navigator.
+  motion uses 120ms control-colour feedback and a 1px press on shared buttons
+  and suggestion chips, with a 3px upload-icon nudge on hover/focus/drag.
+  Native disclosures expand and fade in over 240ms, closing in 160ms where
+  intrinsic-size transitions are supported (otherwise they toggle instantly).
+  Workspace/chat entrances and tab changes use a 240ms fade; newly mounted
+  chat messages fade once over 180ms, never restarting for streamed text.
+  Menus, tooltips and sheets share route easing on entry and faster ease-in
+  exits. No motion blocks focus or interaction, and no dependency is required.
   There are no decorative loops or scroll reveals. Reduced motion skips
   the entrance, swipe and supporting transitions.
   Unlike the prototype, production offers only the bundled English PPTC 153

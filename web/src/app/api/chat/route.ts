@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { streamGeminiChat } from "@/lib/ai/gemini";
+import { isAIConfigured } from "@/lib/ai/config";
 import { abortable } from "@/lib/abortable";
 import { validateLookupChoice, validateLookupContext, validatePublicForm } from "@/lib/official/catalog";
 import { isFieldSummary } from "@/lib/field-context";
@@ -15,7 +16,7 @@ const MAX_MESSAGE = 1_000;
 const MAX_FIELDS = 2_000;
 const MAX_HISTORY = 12;
 const MAX_HISTORY_TEXT = 1_000;
-const REQUEST_TIMEOUT_MS = 30_000;
+const REQUEST_TIMEOUT_MS = 60_000;
 
 function isFormContext(value: unknown): value is FormContext {
   if (!value || typeof value !== "object") return false;
@@ -172,7 +173,7 @@ export async function POST(request: Request) {
     );
   }
 
-  if (!process.env.GEMINI_API_KEY) {
+  if (!isAIConfigured()) {
     return NextResponse.json(
       {
         error: "The AI service is not configured",
@@ -205,7 +206,7 @@ export async function POST(request: Request) {
       intent: body.intent,
       form: body.form,
       selectedFieldId: body.selectedFieldId,
-      history: body.intent === "field" ? [] : sanitizeHistory(body.history),
+      history: sanitizeHistory(body.history),
       language: body.language ?? "en",
       signal: timeoutController.signal,
       lookupContext: body.lookupContext,
@@ -297,7 +298,7 @@ export async function POST(request: Request) {
 
     const missingKey =
       error instanceof Error &&
-      error.message === "GEMINI_API_KEY is not configured";
+      error.message === "The AI service is not configured";
 
     console.error("AI chat request failed", {
       name: error instanceof Error ? error.name : "UnknownError",

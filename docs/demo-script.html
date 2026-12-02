@@ -1,0 +1,357 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light">
+    <title>formER / Live demo script</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --page-ink: var(--foreground, #22262b);
+        --page-muted: var(--muted-foreground, #4a525c);
+        --page-card: var(--card, #fff);
+        --page-border: var(--border, #cdd3da);
+        --page-yellow: var(--primary, #ffe94d);
+        --page-yellow-ink: var(--foreground, #8a6e00);
+        --page-wash: var(--secondary, #fffbe0);
+        --page-desk: var(--secondary, #f3f5f7);
+        color: var(--page-ink);
+        background: transparent;
+      }
+
+      * { box-sizing: border-box; }
+
+      html, body {
+        margin: 0;
+        padding: 0;
+        color: var(--page-ink);
+        background: transparent;
+        font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      }
+
+      body { line-height: 1.45; }
+
+      a { color: inherit; }
+      a:focus-visible, summary:focus-visible, button:focus-visible {
+        outline: 3px solid var(--page-yellow-ink);
+        outline-offset: 3px;
+        border-radius: 2px;
+      }
+
+      .page {
+        width: min(100%, 920px);
+        margin: 0 auto;
+        padding: 8px clamp(8px, 2vw, 16px) 16px;
+      }
+
+      .measure { max-width: 65ch; }
+
+      .eyebrow, .cue-label, .time, .eyebrow-note {
+        font-size: 0.78rem;
+        font-weight: 750;
+        letter-spacing: 0.055em;
+        line-height: 1.35;
+        text-transform: uppercase;
+      }
+
+      .eyebrow, .eyebrow-note { color: var(--page-muted); }
+      .eyebrow { margin: 0 0 8px; }
+
+      h1, h2, h3, p { margin-top: 0; }
+      h1 {
+        margin-bottom: 12px;
+        font-size: clamp(2rem, 6vw, 2.65rem);
+        letter-spacing: -0.035em;
+        line-height: 1.08;
+      }
+
+      .subtitle {
+        margin-bottom: 8px;
+        color: var(--page-muted);
+        font-size: clamp(1.05rem, 3vw, 1.25rem);
+      }
+
+      .intro { margin: 16px 0 24px; font-size: 1rem; }
+
+      .running-order {
+        margin: 0 0 12px;
+        padding: 8px 12px;
+        border: 1px solid var(--page-border);
+        border-radius: var(--radius, 6px);
+        background: var(--page-card);
+      }
+
+      .running-order h2, .preflight summary {
+        margin: 0 0 4px;
+        font-size: 1rem;
+        line-height: 1.35;
+      }
+
+      .running-order ol {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 4px 12px;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+
+      .running-order a {
+        display: inline-flex;
+        gap: 6px;
+        align-items: baseline;
+        text-decoration-thickness: 1px;
+        text-underline-offset: 3px;
+      }
+
+      .running-order time { font-variant-numeric: tabular-nums; font-weight: 750; }
+
+      .preflight {
+        margin-bottom: 28px;
+        padding: 16px;
+        border: 1px solid var(--page-border);
+        border-radius: var(--radius, 6px);
+        background: var(--page-card);
+      }
+
+      .preflight summary { cursor: pointer; font-weight: 750; }
+      .preflight ul { margin: 8px 0 0; padding-left: 1.25rem; }
+      .preflight li + li { margin-top: 5px; }
+
+      .section {
+        margin: 0 0 8px;
+        padding: 8px 12px;
+        border: 1px solid var(--page-border);
+        border-radius: var(--radius, 6px);
+        background: var(--page-card);
+        scroll-margin-top: 12px;
+      }
+
+      .section-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: 2px 8px;
+        margin-bottom: 8px;
+      }
+
+      .section h2 { margin: 0; font-size: clamp(1.25rem, 4vw, 1.55rem); line-height: 1.2; }
+      .time { color: var(--page-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+      .cue + .cue { margin-top: 8px; }
+
+      .cue > p { display: inline; }
+
+      .cue-label {
+        display: inline-block;
+        margin-inline-end: 6px;
+        padding: 1px 5px;
+        border-radius: 3px;
+      }
+
+      .say-label { background: var(--page-yellow); color: var(--primary-foreground, #22262b); }
+      .show-label { border: 1px solid var(--page-border); background: var(--page-card); color: var(--page-muted); }
+      .aside-label { background: var(--page-wash); color: var(--page-yellow-ink); }
+
+      .say {
+        margin: 0;
+        max-width: 65ch;
+        font-size: clamp(1.125rem, 2.7vw, 1.28rem);
+        line-height: 1.4;
+      }
+
+      .show, .aside-copy, .note {
+        margin: 0;
+        color: var(--page-muted);
+        font-size: 1rem;
+        line-height: 1.4;
+      }
+
+      .prompt {
+        overflow-wrap: anywhere;
+        margin: 8px 0 0;
+        padding: 12px 14px;
+        border-left: 4px solid var(--page-yellow);
+        border-radius: 2px var(--radius, 6px) var(--radius, 6px) 2px;
+        background: var(--page-wash);
+        color: var(--page-ink);
+        font-size: 1rem;
+        line-height: 1.5;
+        user-select: text;
+      }
+
+      .prompt-actions:not([hidden]) {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px 12px;
+        margin-top: 8px;
+      }
+
+      .copy-prompt {
+        min-height: 44px;
+        padding: 0 16px;
+        border: 1px solid var(--page-muted);
+        border-radius: var(--radius, 6px);
+        background: var(--page-card);
+        color: var(--page-ink);
+        font: inherit;
+        font-weight: 700;
+        cursor: pointer;
+      }
+
+      .copy-prompt:hover { background: var(--page-yellow); }
+      .copy-prompt:disabled { cursor: wait; opacity: 0.65; }
+
+      mark {
+        padding: 0 0.12em;
+        background-color: var(--page-yellow);
+        color: var(--primary-foreground, #22262b);
+      }
+
+      .note { margin-top: 8px; font-size: 0.92rem; }
+
+      .fallback {
+        margin: 28px 0 0;
+        padding: 16px;
+        border: 1px solid var(--page-border);
+        border-left: 5px solid var(--page-yellow);
+        border-radius: var(--radius, 6px);
+        background: var(--page-wash);
+        color: var(--page-ink);
+      }
+
+      .fallback h2 { margin-bottom: 8px; font-size: 1.15rem; }
+      .fallback .say { font-size: clamp(1.08rem, 2.6vw, 1.2rem); }
+      .endnote { margin: 20px 0 0; color: var(--page-muted); font-size: 0.9rem; }
+
+      @media (min-width: 36rem), print {
+        .running-order ol { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      }
+
+      @media (min-width: 46rem), print {
+        .section-head, .cue {
+          display: grid;
+          grid-template-columns: 4.75rem minmax(0, 1fr);
+          align-items: baseline;
+          column-gap: 8px;
+        }
+
+        .cue-label { justify-self: start; margin-inline-end: 0; }
+      }
+
+      @media (min-width: 52rem) {
+        .running-order ol {
+          grid-template-columns: repeat(5, max-content);
+          justify-content: space-between;
+        }
+      }
+
+      @media print {
+        :root, html, body { color-scheme: light; }
+        .page { width: 100%; max-width: none; padding: 0; }
+        .running-order, .preflight, .section, .fallback { break-inside: avoid; box-shadow: none; }
+        .preflight:not([open]) > *:not(summary) { display: block !important; }
+        .preflight summary { list-style: none; }
+        .running-order a { text-decoration: none; }
+        .section { margin-bottom: 6px; }
+        .say { font-size: 12.5pt; }
+        .prompt-actions { display: none !important; }
+        a { color: inherit; }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="page">
+      <header class="measure">
+        <h1>formER / Live demo script</h1>
+      </header>
+
+      <nav class="running-order" aria-label="Demo running order">
+        <h2>Running order</h2>
+        <ol>
+          <li><a href="#problem"><time>0:00</time> Introduction</a></li>
+          <li><a href="#open-form"><time>0:07</time> Passport form</a></li>
+          <li><a href="#explain-field"><time>0:19</time> Field explanation</a></li>
+          <li><a href="#language"><time>0:33</time> French</a></li>
+          <li><a href="#follow-up"><time>0:40</time> Follow-up</a></li>
+          <li><a href="#simplify"><time>0:55</time> Simplify the answer</a></li>
+          <li><a href="#find-form"><time>1:16</time> Find a form</a></li>
+          <li><a href="#add-form"><time>1:52</time> Add form to chat</a></li>
+          <li><a href="#closing"><time>2:07</time> Closing</a></li>
+        </ol>
+      </nav>
+
+      <section class="section" id="problem" aria-labelledby="problem-title">
+        <div class="section-head"><span class="time">0:00–0:07</span><h2 id="problem-title">Introduce the demo</h2></div>
+        <div class="cue"><span class="cue-label show-label">SHOW</span><p class="show">The formER landing page.</p></div>
+        <div class="cue"><span class="cue-label say-label">SAY</span><p class="say">Hello everyone, let’s see how formER helps with the passport application.</p></div>
+      </section>
+
+      <section class="section" id="open-form" aria-labelledby="open-form-title">
+        <div class="section-head"><span class="time">0:07–0:19</span><h2 id="open-form-title">Open the passport form</h2></div>
+        <div class="cue"><span class="cue-label say-label">SAY</span><p class="say">Let’s say I’m not sure about the field asking for my parents’ surname at birth.</p></div>
+      </section>
+
+      <section class="section" id="explain-field" aria-labelledby="explain-field-title">
+        <div class="section-head"><span class="time">0:19–0:33</span><h2 id="explain-field-title">Show the field explanation</h2></div>
+        <div class="cue"><span class="cue-label say-label">SAY</span><p class="say">I can simply click on the field and it will pull up the explanation of what it means, what to enter, examples, important details, common mistakes, and also an official source.</p></div>
+      </section>
+
+      <section class="section" id="language" aria-labelledby="language-title">
+        <div class="section-head"><span class="time">0:33–0:40</span><h2 id="language-title">Switch to French</h2></div>
+        <div class="cue"><span class="cue-label say-label">SAY</span><p class="say">And of course I can get the same explanation in French.</p></div>
+      </section>
+
+      <section class="section" id="follow-up" aria-labelledby="follow-up-title">
+        <div class="section-head"><span class="time">0:40–0:55</span><h2 id="follow-up-title">Ask about the field</h2></div>
+        <div class="cue"><span class="cue-label say-label">SAY</span><p class="say">Now let’s say I need to follow up the explanation. I can simply just click on this button and it will explain it to me in a different way.</p></div>
+      </section>
+
+      <section class="section" id="simplify" aria-labelledby="simplify-title">
+        <div class="section-head"><span class="time">0:55–1:16</span><h2 id="simplify-title">Ask for a simpler explanation</h2></div>
+        <div class="cue"><span class="cue-label say-label">SAY</span><p class="say">I’m still not happy with the explanation. I want something simple.</p></div>
+        <div class="cue"><span class="cue-label say-label">SAY</span><p class="say">And it gets the context and gives me the simpler explanation.</p></div>
+      </section>
+
+      <section class="section" id="find-form" aria-labelledby="find-form-title">
+        <div class="section-head"><span class="time">1:16–1:52</span><h2 id="find-form-title">Find the Saskatchewan Student Aid form</h2></div>
+        <div class="cue"><span class="cue-label say-label">SAY</span><p class="say">Now let’s say we are looking to download a specific form. In that case we can simply click the Start with just chat button and it will pop up a chat window and we can simply ask for where to download the form.</p></div>
+        <div class="cue"><span class="cue-label say-label">SAY</span><p class="say">It goes through a curated list of 14 government domains and finds the relevant one and gives you a link. You can click on the link and then download the form.</p></div>
+      </section>
+
+      <section class="section" id="add-form" aria-labelledby="add-form-title">
+        <div class="section-head"><span class="time">1:52–2:07</span><h2 id="add-form-title">Add the downloaded form to chat</h2></div>
+        <div class="cue"><span class="cue-label say-label">SAY</span><p class="say">After you download, if you’re confused about some field, you can just add the PDF and go through the same process of clicking through fields and it will explain things to you.</p></div>
+      </section>
+
+      <section class="section" id="closing" aria-labelledby="closing-title">
+        <div class="section-head"><span class="time">2:07–2:13</span><h2 id="closing-title">Return to the presentation</h2></div>
+        <div class="cue"><span class="cue-label say-label">SAY</span><p class="say">And yeah, that’s all for this demo, and now go back to the presentation.</p></div>
+      </section>
+
+    </main>
+    <script>
+      document.querySelectorAll(".prompt-actions").forEach((actions) => {
+        const button = actions.querySelector(".copy-prompt");
+        const status = actions.querySelector('[role="status"]');
+        const prompt = actions.closest(".cue").querySelector(".prompt");
+        actions.hidden = false;
+
+        button.addEventListener("click", async () => {
+          status.textContent = "";
+          button.disabled = true;
+          try {
+            await navigator.clipboard.writeText(prompt.textContent.trim());
+            status.textContent = "Copied!";
+          } catch {
+            status.textContent = "Could not copy. Select the prompt text and copy it manually.";
+          } finally {
+            button.disabled = false;
+          }
+        });
+      });
+    </script>
+  </body>
+</html>

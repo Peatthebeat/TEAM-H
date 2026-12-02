@@ -12,6 +12,10 @@ function loadModule(path, imports = {}, globals = {}) {
   vm.runInNewContext(outputText, {
     exports, Error, DOMException, AbortController, setTimeout, clearTimeout,
     require(name) {
+      if (name === "./config" || name === "@/lib/ai/config") {
+        return loadModule("../src/lib/ai/config.ts", {}, globals);
+      }
+      if (name === "./openai") return { createOpenAIClient: () => assert.fail("Unexpected OpenAI call") };
       assert.ok(Object.hasOwn(imports, name), `Unexpected import: ${name}`);
       return imports[name];
     },
@@ -196,7 +200,7 @@ test("AI sees bounded block evidence, not PDF bytes, entered values or arbitrary
         };
       },
     },
-  }, { process: { env: { GEMINI_API_KEY: "test-only" } } });
+  }, { process: { env: { AI_PROVIDER: "gemini", GEMINI_API_KEY: "test-only" } } });
   await associateFieldContext({
     ...input, pdfBytes: "private-pdf",
     candidates: {

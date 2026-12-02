@@ -7,13 +7,13 @@ import type { FormField, OfficialLookupSummary } from "@/lib/types";
 export type Lang = "en" | "fr";
 
 /*
- * Curated field explanations remain in English. Gemini chat uses the interface
+ * Curated field explanations remain in English. AI chat uses the interface
  * language at request time, recorded on each message.
  * The French copy is a draft and needs review by a fluent speaker (see decision 0003).
  */
 const en = {
   htmlLang: "en-CA",
-  brand: "Form Helper",
+  brand: "formER",
   brandHome: ", home",
   otherLangName: "Français",
   otherLang: "fr" as Lang,
@@ -29,9 +29,8 @@ const en = {
   chatTitle: "How can we help?",
   chatSub: "Ask about a government service, or add a PDF for help with a form.",
   chooseFile: "Choose a file",
-  importantInformation: "Important information",
   sampleCaption:
-    "A study copy of a government form with explanations written in the margin. When you select a field, Form Helper connects it to the information you need.",
+    "A study copy of a government form with explanations written in the margin. When you select a field, formER connects it to the information you need.",
   landingPreview: {
     facsimile: "illustrative facsimile",
     page: "Page 1 of 8",
@@ -66,12 +65,19 @@ const en = {
   reading: "Reading your form…",
   sourcesHint: "Forms from IRCC, CRA, Service Canada and others",
   limits: ["PDF only", "Up to 10 MB", "Up to 5 open at once", "Fillable forms"],
-  supported: "Works with fillable PDFs. Scanned or flattened forms aren't supported yet.",
-  privacyLead: "Your form stays on your device.",
+  supported: "Use blank, fillable PDFs. Scanned, flattened, password-protected and XFA-only forms aren't supported for field explanations.",
   privacyRest:
-    "The PDF is read in your browser and isn't uploaded. Chat sends the filename, form and field metadata, and recent messages to Google Gemini, not PDF bytes or entered field values. Official lookup checks pages directly first, then uses Google Search grounding only if that fails. Search requests use catalog keywords or the public title and number read from a blank form, plus the information topic and jurisdiction when known — never chat history, filenames or field values. Use blank forms only.",
-  rulesNotAi: "Chat uses Google Gemini. Official lookup checks pages directly first, using Brave discovery if configured. Google Search grounding is the fallback. Search requests use catalog keywords or the public title and number read from a blank form, plus the information topic and jurisdiction when known, not chat history, filenames or field values. Use blank forms only. Google generates its grounding search queries and retains grounding requests and responses for 30 days. Sources identify whether the app fetched the page or Google grounded the answer.",
+    "The PDF is read in your browser and isn't uploaded. Chat sends the filename, form and field metadata, and recent messages to the configured AI provider (OpenAI by default, or Google Gemini), not PDF bytes or entered field values. Official lookup checks known pages first and uses Serper to discover other official pages when needed. Serper receives catalog keywords or the public title and number read from a blank form, plus the information topic, interface language and jurisdiction when known — never chat history, filenames or field values. Use blank forms only.",
+  rulesNotAi: "Chat uses the configured AI provider (OpenAI by default, or Google Gemini) for conversational explanations, without built-in web search. General concepts can be explained from model knowledge; government rules require verified official pages. Official lookup checks known pages first and uses Serper for web search when needed. Serper receives catalog keywords or the public title and number read from a blank form, plus the information topic, interface language and jurisdiction when known, not chat history, filenames or field values. Use blank forms only. Search snippets are not evidence: the app must fetch and verify official pages before using their text in an answer.",
   aiPrivacyDetails: "AI and search privacy",
+  featuresTitle: "What formER does",
+  features: [
+    { title: "Explains each field", body: "Select a field for plain-language help." },
+    { title: "Points to official pages", body: "Guidance links to government sources." },
+    { title: "Keeps your PDF local", body: "Your PDF is read in your browser, not uploaded." },
+    { title: "English or French", body: "Switch languages anytime." },
+  ],
+  dataDetails: "How chat and search use data",
   sampleTitle: "Try a sample form",
   sampleName: "Adult passport application",
   sampleLangTitle: "English",
@@ -92,6 +98,10 @@ const en = {
     cpp: "Retirement pension (CPP)",
     oas: "Old Age Security",
     "cra-sign-in": "Sign in to my CRA account",
+  } as Record<string, string>,
+  serviceDepartments: {
+    passports: "IRCC", sin: "ESDC", ei: "ESDC", ccb: "CRA",
+    cpp: "ESDC", oas: "ESDC", "cra-sign-in": "CRA",
   } as Record<string, string>,
   footer:
     "Unofficial hackathon prototype, not affiliated with any government. Explanations are general information, not legal advice. Check the linked official instructions.",
@@ -223,23 +233,24 @@ const en = {
   navigatorSuggestions: [
     "How do I renew a passport?",
     "I lost my job. How do I apply for Employment Insurance?",
-    "How do I get a Social Insurance Number?",
+    "Where do I download the Saskatchewan Student Aid form from?",
+    "Where do I download the Canadian pension plan from?",
   ],
   overviewSuggestion: "Give me an overview of this form",
   downloadSuggestion: "Where do I download this form?",
   fieldSuggestion: "What does this field mean?",
   feesSuggestion: "What are the fees for this service?",
-  askingAbout: "Asking about:",
-  stopAsking: (label: string) => `Stop asking about ${label}`,
+  askingAbout: "Field context:",
+  stopAsking: (label: string) => `Clear ${label} from context`,
   clear: "Clear",
   send: "Send",
   labelsOnly: "Chat shares form metadata and recent messages, not PDF bytes or entered field values. Don't include personal information in messages or filenames.",
   askInEnglish: "",
   questionsTitle: "Questions",
-  questionsSub: "Ask about this form or any field on it.",
-  formPlaceholder: "Ask about this form or a field…",
+  questionsSub: "Ask freely. The selected field is optional context.",
+  formPlaceholder: "Ask a question or follow up…",
   formInputLabel: "Your question",
-  navPlaceholder: "Ask about a government service…",
+  navPlaceholder: "Ask about a service or concept…",
   navInputLabel: "Describe what you need",
   chatError: "Sorry, I couldn't reach the assistant. Please try again.",
   chatTimeout: "The AI response took too long. Please try again.",
@@ -264,6 +275,9 @@ const en = {
         if (outcome.method === "google_grounding") return "Google Search did not return usable grounding with only permitted official sources. No answer from model memory is shown.";
         return "No verified official result was found for this service and jurisdiction.";
       case "unavailable":
+        if (outcome.reason === "search_quota") return "Serper search credits or rate limits have been reached. Check the Serper account before retrying. Saved official links below have not been checked live.";
+        if (outcome.reason === "search_auth") return "Serper search authentication failed. The server's search API key needs to be checked. Saved official links below have not been checked live.";
+        if (outcome.reason === "search_failed") return "Serper web search is unavailable. Try again later, or open a saved official link below.";
         if (outcome.reason === "grounding_quota") return `${outcome.fallbackReason ? "The direct lookup did not succeed, and the Google fallback is also unavailable. " : ""}Google Search grounding has reached this project's quota. Check Gemini billing and search quota, or try later. Saved official links below have not been checked live.`;
         if (outcome.reason === "grounding_failed") return "Google Search grounding is unavailable. Try again later, or open a saved official link below.";
         if (outcome.method === "google_grounding" && outcome.reason === "deadline") return "Google Search grounding took too long. Try again, or open a saved official link below.";
@@ -288,7 +302,7 @@ const en = {
   openFailTitle: "Couldn't open this PDF",
   openFailBody: "It may be damaged, password-protected or an XFA-only form.",
   tooLargeTitle: "File too large",
-  tooLargeBody: "Please choose a PDF under 10 MB.",
+  tooLargeBody: "Please choose a PDF of 10 MB or less.",
   notPdfTitle: "That isn't a PDF",
   notPdfBody: "Please choose a PDF form.",
   sampleFail: "Couldn't load the sample form",
@@ -298,7 +312,7 @@ export type Dict = typeof en;
 
 const fr: Dict = {
   htmlLang: "fr-CA",
-  brand: "Aide-formulaires",
+  brand: "formER",
   brandHome: ", accueil",
   otherLangName: "English",
   otherLang: "en",
@@ -313,9 +327,8 @@ const fr: Dict = {
   chatTitle: "Comment pouvons-nous vous aider?",
   chatSub: "Posez une question sur un service gouvernemental ou ajoutez un PDF pour obtenir de l'aide avec un formulaire.",
   chooseFile: "Choisir un fichier",
-  importantInformation: "Informations importantes",
   sampleCaption:
-    "Une copie d'étude d'un formulaire gouvernemental, avec des explications dans la marge. Lorsque vous sélectionnez un champ, Aide-formulaires le relie aux renseignements dont vous avez besoin.",
+    "Une copie d'étude d'un formulaire gouvernemental, avec des explications dans la marge. Lorsque vous sélectionnez un champ, formER le relie aux renseignements dont vous avez besoin.",
   landingPreview: {
     facsimile: "fac-similé illustratif",
     page: "Page 1 de 8",
@@ -350,12 +363,19 @@ const fr: Dict = {
   reading: "Lecture de votre formulaire…",
   sourcesHint: "Formulaires d'IRCC, de l'ARC, de Service Canada et d'autres",
   limits: ["PDF seulement", "Jusqu'à 10 Mo", "Jusqu'à 5 ouverts à la fois", "Formulaires à remplir"],
-  supported: "Fonctionne avec les PDF à remplir. Les formulaires numérisés ou aplatis ne sont pas encore pris en charge.",
-  privacyLead: "Votre formulaire reste sur votre appareil.",
+  supported: "Utilisez des PDF vierges avec des champs à remplir. Les formulaires numérisés, aplatis, protégés par mot de passe ou uniquement XFA ne permettent pas d'expliquer les champs.",
   privacyRest:
-    "Le PDF est lu dans votre navigateur et n'est pas téléversé. Le clavardage transmet le nom du fichier, les métadonnées et les messages récents à Google Gemini, pas le PDF ni les valeurs saisies. L'application vérifie d'abord les pages directement et utilise Google Search seulement en cas d'échec. Les recherches utilisent les mots-clés du catalogue ou le titre public et le numéro lus sur un formulaire vierge, le sujet et le territoire si connu, jamais l'historique, le nom du fichier ni les valeurs saisies. Utilisez uniquement des formulaires vierges.",
-  rulesNotAi: "Le clavardage utilise Google Gemini. L'application vérifie d'abord les pages directement, avec Brave si configuré, puis utilise Google Search en cas d'échec. Les recherches utilisent les mots-clés du catalogue ou le titre public et le numéro lus sur un formulaire vierge, le sujet et le territoire si connu, pas l'historique, le nom du fichier ni les valeurs saisies. Utilisez uniquement des formulaires vierges. Google génère ses recherches et conserve les requêtes et réponses pendant 30 jours. Chaque source distingue une page consultée directement d'une réponse appuyée par Google.",
+    "Le PDF est lu dans votre navigateur et n'est pas téléversé. Le clavardage transmet le nom du fichier, les métadonnées et les messages récents au fournisseur d'IA configuré (OpenAI par défaut, ou Google Gemini), pas le PDF ni les valeurs saisies. L'application vérifie d'abord les pages connues et utilise Serper pour trouver d'autres pages officielles au besoin. Serper reçoit les mots-clés du catalogue ou le titre public et le numéro lus sur un formulaire vierge, le sujet, la langue de l'interface et le territoire si connu, jamais l'historique, le nom du fichier ni les valeurs saisies. Utilisez uniquement des formulaires vierges.",
+  rulesNotAi: "Le clavardage utilise le fournisseur d'IA configuré (OpenAI par défaut, ou Google Gemini) pour des explications conversationnelles, sans recherche Web intégrée. Les concepts généraux peuvent être expliqués à partir des connaissances du modèle ; les règles gouvernementales nécessitent des pages officielles vérifiées. L'application vérifie d'abord les pages connues et utilise Serper pour la recherche Web au besoin. Serper reçoit les mots-clés du catalogue ou le titre public et le numéro lus sur un formulaire vierge, le sujet, la langue de l'interface et le territoire si connu, pas l'historique, le nom du fichier ni les valeurs saisies. Utilisez uniquement des formulaires vierges. Les extraits de recherche ne sont pas des preuves : l'application doit consulter et vérifier les pages officielles avant d'utiliser leur contenu dans une réponse.",
   aiPrivacyDetails: "Confidentialité : IA et recherche",
+  featuresTitle: "Ce que fait formER",
+  features: [
+    { title: "Explique chaque champ", body: "Sélectionnez un champ pour obtenir une aide claire." },
+    { title: "Renvoie aux pages officielles", body: "Les conseils renvoient aux sources gouvernementales." },
+    { title: "Garde votre PDF sur l'appareil", body: "Votre PDF est lu dans votre navigateur, sans téléversement." },
+    { title: "Français ou anglais", body: "Changez de langue en tout temps." },
+  ],
+  dataDetails: "Utilisation des données par le clavardage et la recherche",
   sampleTitle: "Essayer un formulaire exemple",
   sampleName: "Demande de passeport pour adultes (version anglaise)",
   sampleLangTitle: "Anglais",
@@ -376,6 +396,10 @@ const fr: Dict = {
     cpp: "Pension de retraite (RPC)",
     oas: "Sécurité de la vieillesse",
     "cra-sign-in": "Me connecter à mon dossier de l'ARC",
+  },
+  serviceDepartments: {
+    passports: "IRCC", sin: "EDSC", ei: "EDSC", ccb: "ARC",
+    cpp: "EDSC", oas: "EDSC", "cra-sign-in": "ARC",
   },
   footer:
     "Prototype de hackathon non officiel, sans affiliation avec un gouvernement. Les explications sont des renseignements généraux, pas des conseils juridiques. Consultez les instructions officielles liées.",
@@ -500,23 +524,24 @@ const fr: Dict = {
   navigatorSuggestions: [
     "Comment renouveler mon passeport ?",
     "J'ai perdu mon emploi. Comment demander l'assurance-emploi ?",
-    "Comment obtenir un numéro d'assurance sociale ?",
+    "Où puis-je télécharger le formulaire d'aide financière aux étudiants de la Saskatchewan ?",
+    "Où puis-je télécharger le Régime de pensions du Canada ?",
   ],
   overviewSuggestion: "Donne-moi un aperçu de ce formulaire",
   downloadSuggestion: "Où télécharger ce formulaire ?",
   fieldSuggestion: "Que signifie ce champ ?",
   feesSuggestion: "Quels sont les frais de ce service ?",
-  askingAbout: "Question sur :",
-  stopAsking: (label) => `Ne plus poser de question sur ${label}`,
+  askingAbout: "Contexte du champ :",
+  stopAsking: (label) => `Retirer ${label} du contexte`,
   clear: "Effacer",
   send: "Envoyer",
   labelsOnly: "Le clavardage partage les métadonnées et les messages récents, pas le PDF ni les valeurs saisies. N'incluez pas de renseignements personnels dans les messages ou les noms de fichiers.",
   askInEnglish: "",
   questionsTitle: "Questions",
-  questionsSub: "Posez une question sur ce formulaire ou l'un de ses champs.",
-  formPlaceholder: "Posez une question sur ce formulaire ou un champ…",
+  questionsSub: "Posez vos questions librement. Le champ sélectionné est un contexte facultatif.",
+  formPlaceholder: "Posez une question ou poursuivez…",
   formInputLabel: "Votre question",
-  navPlaceholder: "Posez une question sur un service gouvernemental…",
+  navPlaceholder: "Question sur un service ou un concept…",
   navInputLabel: "Décrivez votre besoin",
   chatError: "Désolé, impossible de joindre l'assistant. Veuillez réessayer.",
   chatTimeout: "La réponse de l'IA a pris trop de temps. Veuillez réessayer.",
@@ -541,6 +566,9 @@ const fr: Dict = {
         if (outcome.method === "google_grounding") return "Google Search n'a pas fourni de réponse exploitable citant uniquement des sources officielles autorisées. Aucune réponse issue de la mémoire du modèle n'est affichée.";
         return "Aucun résultat officiel vérifié n’a été trouvé pour ce service et ce territoire de compétence.";
       case "unavailable":
+        if (outcome.reason === "search_quota") return "Les crédits ou les limites de recherche Serper sont atteints. Vérifiez le compte Serper avant de réessayer. Les liens officiels enregistrés ci-dessous n'ont pas été vérifiés en direct.";
+        if (outcome.reason === "search_auth") return "L'authentification de recherche Serper a échoué. La clé de recherche du serveur doit être vérifiée. Les liens officiels enregistrés ci-dessous n'ont pas été vérifiés en direct.";
+        if (outcome.reason === "search_failed") return "La recherche Web Serper est indisponible. Réessayez plus tard ou ouvrez un lien officiel enregistré ci-dessous.";
         if (outcome.reason === "grounding_quota") return `${outcome.fallbackReason ? "La vérification directe a échoué et la solution de repli Google est aussi indisponible. " : ""}Le quota Google Search du projet est atteint. Vérifiez la facturation et le quota de recherche Gemini, ou réessayez plus tard. Les liens enregistrés ci-dessous n'ont pas été vérifiés en direct.`;
         if (outcome.reason === "grounding_failed") return "Google Search est indisponible. Réessayez plus tard ou ouvrez un lien officiel enregistré ci-dessous.";
         if (outcome.method === "google_grounding" && outcome.reason === "deadline") return "Google Search a mis trop de temps à répondre. Réessayez ou ouvrez un lien officiel enregistré ci-dessous.";
@@ -564,7 +592,7 @@ const fr: Dict = {
   openFailTitle: "Impossible d'ouvrir ce PDF",
   openFailBody: "Il est peut-être endommagé, protégé par un mot de passe ou au format XFA seulement.",
   tooLargeTitle: "Fichier trop volumineux",
-  tooLargeBody: "Choisissez un PDF de moins de 10 Mo.",
+  tooLargeBody: "Choisissez un PDF de 10 Mo ou moins.",
   notPdfTitle: "Ce n'est pas un PDF",
   notPdfBody: "Choisissez un formulaire PDF.",
   sampleFail: "Impossible de charger le formulaire exemple",
@@ -573,10 +601,8 @@ const fr: Dict = {
 const DICTS: Record<Lang, Dict> = { en, fr };
 const KEY = "form-helper-lang";
 const listeners = new Set<() => void>();
-let memory: Lang | null = null;
 
 function read(): Lang {
-  if (memory) return memory;
   try {
     return window.localStorage.getItem(KEY) === "fr" ? "fr" : "en";
   } catch {
@@ -594,7 +620,6 @@ function subscribe(cb: () => void) {
 }
 
 export function setLang(lang: Lang) {
-  memory = lang;
   try {
     window.localStorage.setItem(KEY, lang);
   } catch {

@@ -40,12 +40,12 @@ shadcn/ui). See [docs/mvp-design.md](docs/mvp-design.md) and
 - **Run locally:** `npm run dev`, then open <http://localhost:3000>. Choose
   **Adult passport application** under **Try a sample form** to use the bundled adult passport
   application (PPTC 153).
-- **Demo:** open <http://localhost:3000/demo> for the same app interface with
-  local chat, field explanations, and context matching. It does not call
-  `/api/chat`, `/api/explain`, or `/api/field-context`, and needs no AI or
-  search credentials. The Saskatchewan Student Aid result links to the official
-  forms page; downloading the PDF still requires network access. Upload it
-  with **Add a PDF** to parse and explain its fields locally.
+- **Demo:** open <http://localhost:3000/demo> and follow the
+  [presenter script](docs/demo-script.html). Chat replies, field explanations, and
+  field matching run locally with no model or search credentials. The Student Aid
+  reply includes the official forms page and a download of the bundled blank PDF.
+  Use that download and **Add PDF** to rehearse the whole flow from the local app
+  with internet access disabled.
 - **Checks:** `npm test`, `npm run typecheck`, `npm run lint` and `npm run build`.
 - **Deployment:** TODO.
 

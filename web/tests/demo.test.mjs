@@ -26,12 +26,12 @@ const baseExplanation = {
   grounded: false,
 };
 const resources = {
-  "passport-change-name": {
-    id: "passport-change-name",
-    title: "Change the name in your passport",
-    url: "https://www.canada.ca/en/immigration-refugees-citizenship/services/canadian-passports/change-name.html",
+  "passport-get-form": {
+    id: "passport-get-form",
+    title: "Get the adult passport application form",
+    url: "https://www.canada.ca/en/immigration-refugees-citizenship/services/canadian-passports/new-adult-passport/get-application-form.html",
     department: "IRCC",
-    description: "Name changes.",
+    description: "Download the application.",
     tags: [],
     provenance: { kind: "saved_guidance", reviewedAt: null },
   },
@@ -86,6 +86,7 @@ test("Saskatchewan Student Aid search shows the official forms page without demo
   assert.doesNotMatch(reply.text, /saved guidance|saved official|offline demo/i);
   assert.equal(reply.resources[0].url, resources["sk-student-aid-forms"].url);
   assert.equal(reply.resources[0].provenance.kind, "saved_guidance");
+  assert.match(reply.download.url, /^\/forms\/154091/);
 });
 
 test("demo context matching resolves only unique printed labels", () => {
@@ -123,10 +124,8 @@ test("selected-field follow-ups and simpler answers are deterministic in both la
   const simpler = exports.getDemoChatReply({
     message: "Je ne comprends pas, pouvez-vous expliquer plus simplement ?",
     form: { formNumber: "PPTC 153", pageCount: 8, fields: [parentField] },
-    history: [{
-      role: "assistant",
-      text: "**Surname of parent(s) at their birth** asks for each parent's birth name.",
-    }],
+    previousField: parentField,
+    history: [],
     language: "fr",
   });
   assert.match(simpler.text, /En bref/);
@@ -135,15 +134,15 @@ test("selected-field follow-ups and simpler answers are deterministic in both la
 
 test("one-line field requests return one concise line", () => {
   const reply = exports.getDemoChatReply({
-    message: "explain in one line",
-    selectedField: parentField,
+    message: "Could you sum that up in a single sentence?",
+    previousField: parentField,
     form: { formNumber: "PPTC 153", pageCount: 8, fields: [parentField] },
     history: [],
     language: "en",
   });
   assert.equal(reply.text.split(/\r?\n/).length, 1);
   assert.ok(reply.text.length < 150);
-  assert.equal(reply.text, "Enter each parent's surname as it was at birth.");
+  assert.equal(reply.text, "Enter the last name each of your parents had when they were born.");
 });
 
 test("one-line requests use the concise field guidance for other fields too", () => {
@@ -161,4 +160,16 @@ test("one-line requests use the concise field guidance for other fields too", ()
     language: "en",
   });
   assert.equal(reply.text, baseExplanation.whatToEnter);
+});
+
+test("the scripted Student Aid field uses the form's printed date format", () => {
+  const field = {
+    ...parentField,
+    id: "student-aid-birth-date",
+    label: "Date of Birth (dd/mmm/yyyy):",
+  };
+  const explanation = exports.getDemoFieldExplanation(field, "154091", "en");
+  assert.equal(explanation.formatExample, "05/JAN/2000");
+  assert.match(explanation.whatToEnter, /three letters for the month/);
+  assert.equal(explanation.sources[0].id, "sk-student-aid-forms");
 });

@@ -12,6 +12,7 @@ import { OverviewCard } from "./overview-card";
 import { LookupRecovery } from "./lookup-recovery";
 import { ResourceList } from "./resource-list";
 import { RichText } from "./rich-text";
+import { ThinkingSkeleton } from "./thinking-skeleton";
 import { btnPrimary, btnSecondary, chip, textInput } from "./styles";
 
 interface ChatPanelProps {
@@ -27,11 +28,12 @@ interface ChatPanelProps {
   suggestions: string[];
   placeholder: string;
   inputLabel: string;
+  showSavedGuidance?: boolean;
+  showThinkingSkeleton?: boolean;
   /** Optional heading block shown above the log. */
   heading?: { title: string; sub: string };
   logClassName?: string;
   className?: string;
-  showProvenance?: boolean;
 }
 
 export function ChatPanel({
@@ -47,10 +49,11 @@ export function ChatPanel({
   suggestions,
   placeholder,
   inputLabel,
+  showSavedGuidance,
+  showThinkingSkeleton,
   heading,
   logClassName,
   className,
-  showProvenance = true,
 }: ChatPanelProps) {
   const { lang, t } = useI18n();
   const en = englishOnly(lang);
@@ -115,7 +118,7 @@ export function ChatPanel({
             <article key={m.id} className="pr-message-enter flex flex-col gap-2">
               <span className="sr-only">{t.answer}</span>
               {m.overview ? (
-                <OverviewCard overview={m.overview} showProvenance={showProvenance} />
+                <OverviewCard overview={m.overview} />
               ) : (
                 <div lang={m.language ?? en}>
                   <RichText text={m.text} />
@@ -176,7 +179,12 @@ export function ChatPanel({
                 </div>
               )}
               {m.resources && m.resources.length > 0 && (
-                <ResourceList resources={m.resources} className="mt-1" showProvenance={showProvenance} />
+                <ResourceList resources={m.resources} className="mt-1" showSavedGuidance={showSavedGuidance} />
+              )}
+              {m.download && (
+                <a href={m.download.url} download className="self-start font-semibold">
+                  {m.download.label}
+                </a>
               )}
               {m.lookup?.method === "google_grounding" && m.lookup.searchSuggestionsHtml && (
                 <iframe
@@ -207,7 +215,14 @@ export function ChatPanel({
             </article>
           );
         })}
-        {pending && <p role="status" className="py-1 text-ink-2 italic">{messages.at(-1)?.lookup?.status === "verified" ? t.preparingAnswer : t.thinking}</p>}
+        {pending && (
+          <div role="status" className="flex flex-col gap-2.5 py-1">
+            <p className="text-ink-2 italic">
+              {messages.at(-1)?.lookup?.status === "verified" ? t.preparingAnswer : t.thinking}
+            </p>
+            {showThinkingSkeleton && !messages.at(-1)?.text && <ThinkingSkeleton />}
+          </div>
+        )}
       </div>
 
       {showSuggestions && (

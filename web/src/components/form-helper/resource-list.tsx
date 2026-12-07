@@ -10,12 +10,12 @@ export function ResourceList({
   resources,
   compact,
   className,
-  showProvenance = true,
+  showSavedGuidance = true,
 }: {
   resources: Resource[];
   compact?: boolean;
   className?: string;
-  showProvenance?: boolean;
+  showSavedGuidance?: boolean;
 }) {
   const { lang, t } = useI18n();
   const safe = resources.filter((r) => isAllowedGovUrl(r.url) &&
@@ -61,7 +61,9 @@ export function ResourceList({
               {r.description}
             </span>
           )}
-          {showProvenance && <span className="text-[13px] text-ink-2">{provenanceLabel(r)}</span>}
+          {(showSavedGuidance || (r.provenance && r.provenance.kind !== "saved_guidance")) && (
+            <span className="text-[13px] text-ink-2">{provenanceLabel(r)}</span>
+          )}
         </li>
       ))}
     </ul>

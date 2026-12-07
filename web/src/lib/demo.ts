@@ -4,6 +4,7 @@ import { explainField } from "@/lib/explain";
 import type {
   AssistantReply,
   ChatHistoryMessage,
+  ChatMessage,
   FieldExplanation,
   FieldSummary,
   FormContext,
@@ -11,24 +12,26 @@ import type {
 } from "@/lib/types";
 
 type DemoLanguage = "en" | "fr";
+type DemoReply = AssistantReply & Pick<ChatMessage, "demoFieldId" | "download">;
 
 interface DemoChatInput {
   message: string | null;
   intent?: "overview" | "field";
   form?: FormContext;
   selectedField?: FieldSummary;
+  previousField?: FieldSummary;
   history: ChatHistoryMessage[];
   language: DemoLanguage;
 }
 
 const STUDENT_AID_QUERY =
-  /\b(saskatchewan|student aid|student loans?|student grants?|aide financière aux étudiants|prêts étudiants|bourses étudiantes)\b/i;
+  /\b(?:154091|student (?:aid|loans?|grants?)|(?:school|education) funding|financial aid for students|aide financière aux étudiants|prêts étudiants|bourses étudiantes)\b/i;
 const PARENT_QUERY =
   /\b(parent|parents|mother|father|maiden|surname at birth|birth surname|nom de famille.*naissance|nom de naissance)\b/i;
 const SIMPLER_QUERY =
   /\b(simpler|simple|plain|easier|shorter|plus simple|simplement|facile|facilement)\b/i;
 const ONE_LINE_QUERY =
-  /\b(?:one[- ]line|one[- ]sentence|single sentence|briefly|in brief|en une ligne|en une phrase|brièvement)\b/i;
+  /\b(?:(?:one|1|a)(?: (?:single|short|simple))?[- ](?:line|sentence)|briefly|in brief|en une (?:seule )?(?:ligne|phrase)|brièvement)\b/i;
 const REPHRASE_QUERY =
   /\b(differently|different way|different explanation|another way|explain again|tell me more|follow.?up|autrement|différemment|plus de détails)\b/i;
 
@@ -38,6 +41,11 @@ function isParentsBirthSurname(field: FieldSummary, formNumber?: string) {
     /(?:^|\.)MaidenName$/i.test(field.path) ||
     /surname of parent(?:\(s\)|s)? at (?:their )?birth/i.test(field.label)
   );
+}
+
+function isStudentAidBirthDate(field: FieldSummary, formNumber?: string) {
+  return formNumber === "154091" && field.page === 1 &&
+    /^date of birth\b.*dd\/mmm\/yyyy/i.test(field.context?.question ?? field.label);
 }
 
 export function getDemoContextSelection(field: FormField) {
@@ -85,6 +93,19 @@ export function getDemoFieldExplanation(
   language: DemoLanguage,
 ): FieldExplanation {
   const explanation = explainField(field, formNumber);
+  if (isStudentAidBirthDate(field, formNumber)) {
+    return {
+      ...explanation,
+      contentLanguage: language,
+      meaning: language === "fr" ? "La date à laquelle vous êtes né." : "The date you were born.",
+      whatToEnter: language === "fr"
+        ? "Inscrivez votre date de naissance avec deux chiffres pour le jour, trois lettres pour le mois et quatre chiffres pour l’année."
+        : "Enter your date of birth using two digits for the day, three letters for the month, and four digits for the year.",
+      formatExample: "05/JAN/2000",
+      commonMistakes: [language === "fr" ? "Inscrire le mois en chiffres." : "Entering the month as a number."],
+      sources: getResources(["sk-student-aid-forms"]),
+    };
+  }
   if (!isParentsBirthSurname(field, formNumber)) return explanation;
 
   if (language === "fr") {
@@ -108,7 +129,7 @@ export function getDemoFieldExplanation(
       commonMistakes: [
         "Inscrire le nom de famille d'un parent après son mariage plutôt que son nom à la naissance.",
       ],
-      sources: getResources(["passport-change-name"], language),
+      sources: getResources(["passport-get-form"], language),
       grounded: false,
     };
   }
@@ -124,7 +145,7 @@ export function getDemoFieldExplanation(
         "A parent's surname may have changed later, for example after marriage.",
       ],
     },
-    sources: getResources(["passport-change-name"], language),
+    sources: getResources(["passport-get-form"], language),
     grounded: false,
   };
 }
@@ -135,21 +156,16 @@ function fieldReply(
   language: DemoLanguage,
   simpler: boolean,
   oneLine: boolean,
-): AssistantReply {
-  const fieldRefs = [{
-    id: field.id,
-    label: field.label,
-    page: field.page,
-    document: formNumber ?? "Current document",
-  }];
+): DemoReply {
+  const demoFieldId = field.id;
 
   if (oneLine) {
     const text = isParentsBirthSurname(field, formNumber)
       ? language === "fr"
         ? "Inscrivez le nom de famille de chacun de vos parents à la naissance."
-        : "Enter each parent's surname as it was at birth."
+        : "Enter the last name each of your parents had when they were born."
       : firstSentence(getDemoFieldExplanation(field, formNumber, language).whatToEnter);
-    return { text, fieldRefs };
+    return { text, demoFieldId };
   }
 
   if (isParentsBirthSurname(field, formNumber) && simpler) {
@@ -157,7 +173,7 @@ function fieldReply(
       text: language === "fr"
         ? "En bref : inscrivez le nom de famille que chacun de vos parents avait à la naissance. N'inscrivez pas un nom qu'ils ont pris plus tard, par exemple après un mariage."
         : "In short: enter the family name each of your parents had at birth. Don't use a name they took later, for example after marriage.",
-      fieldRefs,
+      demoFieldId,
     };
   }
 
@@ -177,7 +193,7 @@ function fieldReply(
   return {
     text: lines.join("\n"),
     resources: explanation.sources.slice(0, 2),
-    fieldRefs,
+    demoFieldId,
   };
 }
 
@@ -187,45 +203,65 @@ function firstSentence(text: string) {
   return sentenceEnd < 0 ? normalized : normalized.slice(0, sentenceEnd + 1);
 }
 
-export function getDemoChatReply(input: DemoChatInput): AssistantReply {
+export function getDemoChatReply(input: DemoChatInput): DemoReply {
   const message = input.message?.trim() ?? "";
+  const oneLine = ONE_LINE_QUERY.test(message);
+  const simpler = SIMPLER_QUERY.test(message);
+  const rephrase = REPHRASE_QUERY.test(message);
+  const followUp = oneLine || simpler || rephrase;
+  const earlierQuestion = followUp
+    ? input.history.findLast((turn) => turn.role === "user" &&
+        !ONE_LINE_QUERY.test(turn.text) && !SIMPLER_QUERY.test(turn.text) && !REPHRASE_QUERY.test(turn.text))
+    : undefined;
+  const formNumber = input.form?.formNumber;
+  const namedField = PARENT_QUERY.test(message)
+    ? input.form?.fields.find((field) => isParentsBirthSurname(field, formNumber))
+    : /\b(?:birth\s*date|birthday|date of birth|date de naissance)\b/i.test(message)
+      ? input.form?.fields.find((field) => isStudentAidBirthDate(field, formNumber))
+      : undefined;
 
-  if (message && STUDENT_AID_QUERY.test(message)) {
+  if (!namedField && (STUDENT_AID_QUERY.test(message) ||
+    (earlierQuestion && STUDENT_AID_QUERY.test(earlierQuestion.text) && !input.previousField && !input.selectedField))) {
     const resource = getResources(["sk-student-aid-forms"])[0];
     return {
-      text: input.language === "fr"
-        ? "La page du gouvernement de la Saskatchewan contient les formulaires imprimables. Téléchargez le formulaire de demande à temps plein 2026-2027, puis choisissez « Ajouter un PDF » pour ouvrir le PDF vierge ici et consulter ses champs."
-        : "The Government of Saskatchewan's Student Aid page has printable applications and forms. Download the 2026–27 full-time application, then choose “Add a PDF” to open the blank PDF here and review its fields.",
+      text: oneLine
+        ? input.language === "fr"
+          ? "Téléchargez la demande à temps plein 2026–2027 sur la page des formulaires d’aide financière aux étudiants de la Saskatchewan."
+          : "Download the 2026–27 full-time application from Saskatchewan’s Student Aid forms page."
+        : input.language === "fr"
+          ? "La page du gouvernement de la Saskatchewan contient les formulaires imprimables. Téléchargez la demande à temps plein 2026–2027, puis choisissez « Ajouter un PDF » pour l’ouvrir ici."
+          : "The Government of Saskatchewan's Student Aid page has the printable forms. Download the 2026–27 full-time application, then choose “Add PDF” to open it here.",
       resources: resource ? [resource] : [],
+      download: {
+        url: "/forms/154091_Student_Aid_Application_2026-27.pdf",
+        label: input.language === "fr"
+          ? "Télécharger la demande à temps plein 2026–2027 (PDF)"
+          : "Download the 2026–27 full-time application (PDF)",
+      },
     };
   }
 
   if (input.intent === "overview" && input.form) {
+    if (formNumber === "154091") {
+      return {
+        text: input.language === "fr"
+          ? "Cette demande d’aide financière s’adresse aux étudiants de niveau postsecondaire à temps plein. Sélectionnez un champ pour voir comment le remplir."
+          : "This is the 2026–27 Saskatchewan Student Aid application for full-time post-secondary students. Select a field to see how to fill it in.",
+      };
+    }
     const overview = buildOverview(input.form);
     return {
       text: input.language === "fr"
         ? `Voici le formulaire ${overview.title}. Sélectionnez un champ pour en obtenir une explication.`
-        : `This is the ${overview.title}. Select a field for an explanation.`,
-      overview,
+        : overview.summary,
     };
   }
 
-  const field = input.selectedField ?? (
-    input.form && (
-      PARENT_QUERY.test(message) ||
-      input.history.some((turn) => PARENT_QUERY.test(turn.text))
-    )
-      ? input.form.fields.find((candidate) =>
-          isParentsBirthSurname(candidate, input.form?.formNumber),
-        )
-      : undefined
-  );
+  const field = namedField ?? (followUp ? input.previousField : undefined) ?? input.selectedField;
 
   if (field) {
-    const simpler = SIMPLER_QUERY.test(message);
-    const oneLine = ONE_LINE_QUERY.test(message);
-    const reply = fieldReply(field, input.form?.formNumber, input.language, simpler, oneLine);
-    if (!simpler && !oneLine && REPHRASE_QUERY.test(message) && isParentsBirthSurname(field, input.form?.formNumber)) {
+    const reply = fieldReply(field, formNumber, input.language, simpler, oneLine);
+    if (!simpler && !oneLine && rephrase && isParentsBirthSurname(field, formNumber)) {
       reply.text = input.language === "fr"
         ? "Le formulaire veut connaître le nom de famille que votre mère et votre père portaient à leur naissance. Il peut être différent de leur nom actuel; un acte de naissance détaillé peut vous aider à le trouver."
         : "The form asks for the family name your mother and father had at birth. It may be different from their current name; a long-form birth certificate may help you find it.";

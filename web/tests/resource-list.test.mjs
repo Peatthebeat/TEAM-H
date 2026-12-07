@@ -49,19 +49,16 @@ const resource = {
   provenance: { kind: "saved_guidance", reviewedAt: null },
 };
 
-function render(props) {
-  return renderToStaticMarkup(React.createElement(exports.ResourceList, {
+test("saved official links show their provenance in the shared resource list", () => {
+  const html = renderToStaticMarkup(React.createElement(exports.ResourceList, { resources: [resource] }));
+  assert.match(html, /Student Aid forms/);
+  assert.match(html, /www\.saskatchewan\.ca/);
+  assert.match(html, /From saved guidance/);
+
+  const demo = renderToStaticMarkup(React.createElement(exports.ResourceList, {
     resources: [resource],
-    ...props,
+    showSavedGuidance: false,
   }));
-}
-
-test("demo resource links omit saved-guidance provenance but normal links keep it", () => {
-  const demo = render({ showProvenance: false });
   assert.match(demo, /Student Aid forms/);
-  assert.match(demo, /www\.saskatchewan\.ca/);
   assert.doesNotMatch(demo, /From saved guidance/);
-
-  const normal = render({});
-  assert.match(normal, /From saved guidance/);
 });

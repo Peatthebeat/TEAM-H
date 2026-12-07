@@ -179,7 +179,7 @@ test("public-form heading extraction excludes text inside widgets", async () => 
 });
 
 test("student-aid SIN and birth date use their own printed labels", async () => {
-  const data = readFileSync(new URL("../../test-forms/154091_Student_Aid_Application_2026-27.pdf", import.meta.url));
+  const data = readFileSync(new URL("../public/forms/154091_Student_Aid_Application_2026-27.pdf", import.meta.url));
   const form = await loadModule("lib/pdf/extract").loadForm(Uint8Array.from(data).buffer, "student-aid.pdf");
   try {
     const sin = form.fields.find((field) => field.page === 1 && field.rawName === "Text Field 3");

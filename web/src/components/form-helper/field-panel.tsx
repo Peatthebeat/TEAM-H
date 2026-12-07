@@ -16,6 +16,7 @@ import type { FieldExplanation, FormField } from "@/lib/types";
 
 import { englishOnly, useI18n } from "./i18n";
 import { ResourceList } from "./resource-list";
+import { ThinkingSkeleton } from "./thinking-skeleton";
 import { btnPaper, btnPrimary, btnSecondary } from "./styles";
 
 const icon = "size-[18px] flex-none";
@@ -27,8 +28,8 @@ interface FieldPanelProps {
   explanation?: FieldExplanation;
   explanationError?: boolean;
   contextPending?: boolean;
+  showSavedGuidance?: boolean;
   contextError?: "failed" | "uncertain";
-  showProvenance?: boolean;
   onIdentify: (field: FormField) => void;
   onSelect: (fieldId: string) => void;
   onAsk: (field: FormField) => void;
@@ -43,8 +44,8 @@ export function FieldPanel({
   explanation,
   explanationError,
   contextPending,
+  showSavedGuidance,
   contextError,
-  showProvenance = true,
   onIdentify,
   onSelect,
   onAsk,
@@ -228,6 +229,7 @@ export function FieldPanel({
                 >
                   {contextPending ? t.contextIdentifying : t.contextIdentify}
                 </button>
+                {contextPending && <ThinkingSkeleton />}
               </>
             )}
             {contextError && (
@@ -253,19 +255,10 @@ export function FieldPanel({
         ) : !explanation ? (
           <div className="flex flex-col gap-3">
             <span className="sr-only">{t.loadingExplanation}</span>
-            {["w-1/3", "w-full", "w-5/6", "w-1/3", "w-full"].map((w, i) => (
-              <div
-                key={i}
-                aria-hidden="true"
-                className={cn(
-                  "h-4 animate-pulse rounded-sm bg-rule-2 motion-reduce:animate-none",
-                  w,
-                )}
-              />
-            ))}
+            <ThinkingSkeleton />
           </div>
         ) : (
-          <Explanation field={selected} e={explanation} showProvenance={showProvenance} />
+          <Explanation field={selected} e={explanation} showSavedGuidance={showSavedGuidance} />
         )}
       </div>
     </div>
@@ -284,11 +277,11 @@ function Block({ title, children }: { title: string; children: ReactNode }) {
 function Explanation({
   field,
   e,
-  showProvenance,
+  showSavedGuidance,
 }: {
   field: FormField;
   e: FieldExplanation;
-  showProvenance: boolean;
+  showSavedGuidance?: boolean;
 }) {
   const { lang, t } = useI18n();
   const en = englishOnly(lang);
@@ -374,7 +367,7 @@ function Explanation({
       )}
       {e.sources.length > 0 && (
         <Block title={t.sources}>
-          <ResourceList resources={e.sources} compact showProvenance={showProvenance} />
+          <ResourceList resources={e.sources} compact showSavedGuidance={showSavedGuidance} />
         </Block>
       )}
     </>

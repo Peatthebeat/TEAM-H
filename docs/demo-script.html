@@ -172,8 +172,8 @@
         overflow-wrap: anywhere;
         margin: 8px 0 0;
         padding: 12px 14px;
-        border-left: 4px solid var(--page-yellow);
-        border-radius: 2px var(--radius, 6px) var(--radius, 6px) 2px;
+        border: 1px solid var(--page-border);
+        border-radius: var(--radius, 6px);
         background: var(--page-wash);
         color: var(--page-ink);
         font-size: 1rem;
@@ -276,7 +276,7 @@
           <li><a href="#explain-field"><time>0:19</time> Field explanation</a></li>
           <li><a href="#language"><time>0:33</time> French</a></li>
           <li><a href="#follow-up"><time>0:40</time> Follow-up</a></li>
-          <li><a href="#simplify"><time>0:55</time> Simplify the answer</a></li>
+          <li><a href="#simplify"><time>0:55</time> One-line answer</a></li>
           <li><a href="#find-form"><time>1:16</time> Find a form</a></li>
           <li><a href="#add-form"><time>1:52</time> Add form to chat</a></li>
           <li><a href="#closing"><time>2:07</time> Closing</a></li>
@@ -285,50 +285,71 @@
 
       <section class="section" id="problem" aria-labelledby="problem-title">
         <div class="section-head"><span class="time">0:00–0:07</span><h2 id="problem-title">Introduce the demo</h2></div>
-        <div class="cue"><span class="cue-label show-label">SHOW</span><p class="show">The formER landing page.</p></div>
-        <div class="cue"><span class="cue-label say-label">SAY</span><p class="say">Hello everyone, let’s see how formER helps with the passport application.</p></div>
+        <div class="cue"><span class="cue-label show-label">SHOW</span><p class="show">Start on the formER landing page at <code>/demo</code> with English selected.</p></div>
+        <div class="cue"><span class="cue-label say-label">SAY</span><p class="say">Let’s see how formER helps with a passport application.</p></div>
       </section>
 
       <section class="section" id="open-form" aria-labelledby="open-form-title">
         <div class="section-head"><span class="time">0:07–0:19</span><h2 id="open-form-title">Open the passport form</h2></div>
-        <div class="cue"><span class="cue-label say-label">SAY</span><p class="say">Let’s say I’m not sure about the field asking for my parents’ surname at birth.</p></div>
+        <div class="cue"><span class="cue-label show-label">SHOW</span><p class="show">Open <strong>Adult passport application</strong>. In <strong>Find a field</strong>, search for <strong>parent</strong>.</p></div>
+        <div class="cue"><span class="cue-label say-label">SAY</span><p class="say">This field asks for my parents’ surname at birth. Which name should I use?</p></div>
       </section>
 
       <section class="section" id="explain-field" aria-labelledby="explain-field-title">
         <div class="section-head"><span class="time">0:19–0:33</span><h2 id="explain-field-title">Show the field explanation</h2></div>
-        <div class="cue"><span class="cue-label say-label">SAY</span><p class="say">I can simply click on the field and it will pull up the explanation of what it means, what to enter, examples, important details, common mistakes, and also an official source.</p></div>
+        <div class="cue"><span class="cue-label show-label">SHOW</span><p class="show">Select <strong>Surname of parent(s) at their birth</strong> and show the explanation.</p></div>
+        <div class="cue"><span class="cue-label say-label">SAY</span><p class="say">Clicking the field tells me what to enter. I get an example, common mistakes, and a link to the official form.</p></div>
       </section>
 
       <section class="section" id="language" aria-labelledby="language-title">
         <div class="section-head"><span class="time">0:33–0:40</span><h2 id="language-title">Switch to French</h2></div>
-        <div class="cue"><span class="cue-label say-label">SAY</span><p class="say">And of course I can get the same explanation in French.</p></div>
+        <div class="cue"><span class="cue-label show-label">SHOW</span><p class="show">Switch to <strong>Français</strong>, then back to <strong>English</strong> for the next step.</p></div>
+        <div class="cue"><span class="cue-label say-label">SAY</span><p class="say">I can get the same help in French.</p></div>
       </section>
 
       <section class="section" id="follow-up" aria-labelledby="follow-up-title">
         <div class="section-head"><span class="time">0:40–0:55</span><h2 id="follow-up-title">Ask about the field</h2></div>
-        <div class="cue"><span class="cue-label say-label">SAY</span><p class="say">Now let’s say I need to follow up the explanation. I can simply just click on this button and it will explain it to me in a different way.</p></div>
+        <div class="cue"><span class="cue-label show-label">SHOW</span><p class="show">Click <strong>Ask about this field</strong> to open the conversation.</p></div>
+        <div class="cue"><span class="cue-label say-label">SAY</span><p class="say">If I have a follow-up, I can take this field straight into chat.</p></div>
       </section>
 
       <section class="section" id="simplify" aria-labelledby="simplify-title">
-        <div class="section-head"><span class="time">0:55–1:16</span><h2 id="simplify-title">Ask for a simpler explanation</h2></div>
-        <div class="cue"><span class="cue-label say-label">SAY</span><p class="say">I’m still not happy with the explanation. I want something simple.</p></div>
-        <div class="cue"><span class="cue-label say-label">SAY</span><p class="say">And it gets the context and gives me the simpler explanation.</p></div>
+        <div class="section-head"><span class="time">0:55–1:16</span><h2 id="simplify-title">Ask for a one-line explanation</h2></div>
+        <div class="cue"><span class="cue-label show-label">SHOW</span><p class="show">Clear the <strong>Field context</strong> chip and send the prompt below.</p></div>
+        <div class="cue">
+          <div class="prompt">Explain in one line.</div>
+          <div class="prompt-actions" hidden>
+            <button type="button" class="copy-prompt">Copy prompt</button>
+            <span role="status"></span>
+          </div>
+        </div>
+        <div class="cue"><span class="cue-label say-label">SAY</span><p class="say">I can ask for one line without naming the field again. It remembers what we were talking about.</p></div>
       </section>
 
       <section class="section" id="find-form" aria-labelledby="find-form-title">
         <div class="section-head"><span class="time">1:16–1:52</span><h2 id="find-form-title">Find the Saskatchewan Student Aid form</h2></div>
-        <div class="cue"><span class="cue-label say-label">SAY</span><p class="say">Now let’s say we are looking to download a specific form. In that case we can simply click the Start with just chat button and it will pop up a chat window and we can simply ask for where to download the form.</p></div>
-        <div class="cue"><span class="cue-label say-label">SAY</span><p class="say">It goes through a curated list of 14 government domains and finds the relevant one and gives you a link. You can click on the link and then download the form.</p></div>
+        <div class="cue"><span class="cue-label show-label">SHOW</span><p class="show">Choose <strong>New session</strong>, then <strong>Start with just chat</strong>. Send the prompt below.</p></div>
+        <div class="cue">
+          <div class="prompt">Where can I download the full-time Saskatchewan Student Aid application?</div>
+          <div class="prompt-actions" hidden>
+            <button type="button" class="copy-prompt">Copy prompt</button>
+            <span role="status"></span>
+          </div>
+        </div>
+        <div class="cue"><span class="cue-label say-label">SAY</span><p class="say">I can also find a form before I have a PDF. Here’s the official Saskatchewan forms page.</p></div>
+        <div class="cue"><span class="cue-label show-label">SHOW</span><p class="show">Use <strong>Download the 2026–27 full-time application (PDF)</strong> directly under the official source.</p></div>
       </section>
 
       <section class="section" id="add-form" aria-labelledby="add-form-title">
         <div class="section-head"><span class="time">1:52–2:07</span><h2 id="add-form-title">Add the downloaded form to chat</h2></div>
-        <div class="cue"><span class="cue-label say-label">SAY</span><p class="say">After you download, if you’re confused about some field, you can just add the PDF and go through the same process of clicking through fields and it will explain things to you.</p></div>
+        <div class="cue"><span class="cue-label show-label">SHOW</span><p class="show">Click <strong>Add PDF</strong>, choose the downloaded file, then select <strong>Date of Birth (dd/mmm/yyyy)</strong> on page 1.</p></div>
+        <div class="cue"><span class="cue-label say-label">SAY</span><p class="say">I can open the form in the same conversation. Now I can see exactly how to write my date of birth.</p></div>
       </section>
 
       <section class="section" id="closing" aria-labelledby="closing-title">
         <div class="section-head"><span class="time">2:07–2:13</span><h2 id="closing-title">Return to the presentation</h2></div>
-        <div class="cue"><span class="cue-label say-label">SAY</span><p class="say">And yeah, that’s all for this demo, and now go back to the presentation.</p></div>
+        <div class="cue"><span class="cue-label say-label">SAY</span><p class="say">formER helps you find the right government form and understand what to put in it.</p></div>
+        <div class="cue"><span class="cue-label show-label">SHOW</span><p class="show">Return to the presentation.</p></div>
       </section>
 
     </main>

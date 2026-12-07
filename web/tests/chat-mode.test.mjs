@@ -39,6 +39,7 @@ function mount({ language = "en", failPdf = false, fields = [], formNumber, demo
   const staticRequests = [];
   const streams = [];
   const demoReplies = [];
+  const demoWaits = [];
   const demoExplanations = [];
   const demoAssociations = [];
   const errors = [];
@@ -85,6 +86,7 @@ function mount({ language = "en", failPdf = false, fields = [], formNumber, demo
           text: input.message?.includes("Saskatchewan")
             ? "Saved official Student Aid result."
             : "Local demo reply.",
+          demoFieldId: input.selectedField?.id ?? input.previousField?.id,
           resources: input.message?.includes("Saskatchewan")
             ? [{ id: "student-aid", title: "Student Aid forms", url: "https://www.saskatchewan.ca/forms" }]
             : undefined,
@@ -111,7 +113,13 @@ function mount({ language = "en", failPdf = false, fields = [], formNumber, demo
     exports, crypto: webcrypto, AbortController, TextDecoder, Uint8Array,
     console: { error() {} },
     document: { documentElement: {}, getElementById: () => null, querySelector: () => null },
-    window: { setTimeout, clearTimeout, scrollTo() {}, matchMedia: () => ({ matches: true }) },
+    window: {
+      setTimeout(callback, delay) {
+        if (demoMode && delay === 1000) return demoWaits.push(callback);
+        return setTimeout(callback, delay);
+      },
+      clearTimeout, scrollTo() {}, matchMedia: () => ({ matches: true }),
+    },
     requestAnimationFrame: (fn) => fn(),
     fetch: async (url, options) => {
       if (url === "/forms/pptc153.pdf") {
@@ -162,6 +170,12 @@ function mount({ language = "en", failPdf = false, fields = [], formNumber, demo
   return {
     render, find, component, calls, apiRequests, staticRequests, streams, errors,
     demoReplies, demoExplanations, demoAssociations,
+    async finishThinking() {
+      assert.equal(demoWaits.length, 1);
+      demoWaits.shift()();
+      await settle();
+      render();
+    },
     start() { component("Landing").onStartChat(); render(); },
     async upload(file = pdf) {
       const input = find((node) => node.type === "input" && node.props.type === "file");
@@ -488,37 +502,39 @@ test("/demo uses the live app flow with local replies and no API calls", async (
 
   assert.deepEqual(app.staticRequests, ["/forms/pptc153.pdf"]);
   assert.deepEqual(app.apiRequests, []);
-  assert.equal(app.component("ChatPanel").showProvenance, false);
+  assert.equal(app.component("ChatPanel").pending, true);
+  assert.equal(app.component("ChatPanel").showThinkingSkeleton, true);
+  assert.equal(app.component("ChatPanel").messages.at(-1).text, "");
+  assert.equal(app.demoReplies.length, 0);
+  await app.finishThinking();
+  assert.equal(app.component("ChatPanel").pending, false);
   assert.equal(app.demoReplies[0].intent, "overview");
   assert.equal(app.demoReplies[0].form.formNumber, "PPTC 153");
   assert.equal(app.component("ChatPanel").messages.at(-1).text, "Local demo reply.");
 
   app.component("FieldPanel").onSelect(field.id);
-  await settle();
-  app.render();
+  await app.finishThinking();
   assert.equal(app.demoExplanations.length, 1);
-  assert.equal(app.component("FieldPanel").showProvenance, false);
   app.component("FieldPanel").onIdentify(field);
-  await settle();
-  app.render();
+  await app.finishThinking();
   assert.equal(app.demoAssociations.length, 1);
   assert.deepEqual(app.apiRequests, []);
 
   app.component("FieldPanel").onAsk(field);
-  await settle();
+  await app.finishThinking();
+  app.component("ChatPanel").onClearAsking();
   app.render();
-  app.component("ChatPanel").onSend("Can you explain that more simply?");
-  await settle();
-  app.render();
+  app.component("ChatPanel").onSend("Explain in one line.");
+  await app.finishThinking();
+  assert.equal(app.demoReplies.at(-1).selectedField, undefined);
+  assert.equal(app.demoReplies.at(-1).previousField.id, field.id);
   app.component("ChatPanel").onSend("Where do I download the Saskatchewan Student Aid form from?");
-  await settle();
-  app.render();
+  await app.finishThinking();
   assert.equal(app.demoReplies.length, 4);
   assert.equal(app.demoReplies.at(-1).message, "Where do I download the Saskatchewan Student Aid form from?");
   assert.deepEqual(app.apiRequests, []);
 
   await app.component("FormViewer").onFile({ ...pdf, name: "downloaded-student-aid.pdf" });
-  await settle();
-  app.render();
+  await app.finishThinking();
   assert.deepEqual(app.apiRequests, []);
 });

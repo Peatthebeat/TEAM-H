@@ -153,6 +153,8 @@ export interface ChatMessage extends Partial<AssistantReply> {
   text: string;
   language?: "en" | "fr";
   lookup?: OfficialLookupSummary;
+  demoFieldId?: string;
+  download?: { url: string; label: string };
   incomplete?: boolean;
   error?: "timeout" | "connection" | "not_configured" | "unavailable";
   request?: Pick<ChatRequest, "message" | "intent" | "selectedFieldId" | "lookupContext" | "lookupChoice">;

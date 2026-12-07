@@ -3,13 +3,7 @@ import type { FormOverview } from "@/lib/types";
 import { englishOnly, useI18n } from "./i18n";
 import { ResourceList } from "./resource-list";
 
-export function OverviewCard({
-  overview,
-  showProvenance = true,
-}: {
-  overview: FormOverview;
-  showProvenance?: boolean;
-}) {
+export function OverviewCard({ overview }: { overview: FormOverview }) {
   const { lang, t } = useI18n();
   const en = englishOnly(lang);
   return (
@@ -47,9 +41,7 @@ export function OverviewCard({
           </div>
         )}
       </dl>
-      {overview.resources.length > 0 && (
-        <ResourceList resources={overview.resources} compact className="mt-1" showProvenance={showProvenance} />
-      )}
+      {overview.resources.length > 0 && <ResourceList resources={overview.resources} compact className="mt-1" />}
     </div>
   );
 }

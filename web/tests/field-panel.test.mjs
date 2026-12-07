@@ -31,6 +31,7 @@ const { FieldPanel } = loadModule("../src/components/form-helper/field-panel.tsx
   "./i18n": { useI18n: () => ({ lang: language, t: i18n.dicts[language] }), englishOnly: i18n.englishOnly },
   "./styles": styles,
   "./resource-list": { ResourceList: () => null },
+  "./thinking-skeleton": loadModule("../src/components/form-helper/thinking-skeleton.tsx", {}),
 });
 const field = {
   id: "f-1", path: "rb_choice", rawName: "rb_choice",
@@ -57,6 +58,7 @@ test("unresolved fields show uncertainty and recovery, not numeric options or in
   assert.match(html, /Identify question with AI/);
   assert.match(html, /nearby printed text and positions/);
   assert.doesNotMatch(html, />Options<|What to enter|rb_choice/);
+  assert.match(render({ contextPending: true }), /motion-safe:animate-pulse/);
   assert.match(render({ contextPending: true }), /disabled=""[^>]*>Identifying the question/);
   assert.match(render({ contextError: "failed" }), /role="alert"/);
   assert.match(render({ contextError: "uncertain" }), /couldn&#x27;t make a reliable match/);

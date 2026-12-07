@@ -62,6 +62,8 @@ interface DocSession {
 
 type Target = { key: string; form: LoadedForm };
 
+const waitForDemoReply = () => new Promise<void>((resolve) => window.setTimeout(resolve, 1_000));
+
 const nextId = () => `m-${crypto.randomUUID()}`;
 
 export function FormHelperApp({ demoMode = false }: { demoMode?: boolean }) {
@@ -137,6 +139,8 @@ export function FormHelperApp({ demoMode = false }: { demoMode?: boolean }) {
         return { ...d, explainErrors: next };
       });
       if (demoMode) {
+        await waitForDemoReply();
+        if (previousLang.current !== lang) return;
         const explanation = getDemoFieldExplanation(summarizeField(field), formNumber, lang);
         updateDoc(key, (d) => d.form.fields.find((f) => f.id === field.id) !== field
           ? d : ({ ...d, explanations: { ...d.explanations, [field.id]: explanation } }));
@@ -197,6 +201,8 @@ export function FormHelperApp({ demoMode = false }: { demoMode?: boolean }) {
     try {
       let selection: unknown;
       if (demoMode) {
+        await waitForDemoReply();
+        if (!isCurrent()) return;
         selection = getDemoContextSelection(field);
       } else {
         const response = await fetch("/api/field-context", {
@@ -368,25 +374,6 @@ export function FormHelperApp({ demoMode = false }: { demoMode?: boolean }) {
 
       setPending(true);
 
-      if (demoMode) {
-        const demoDoc = target
-          ? docsRef.current.find((doc) => doc.key === target.key)?.form ?? target.form
-          : undefined;
-        const selectedField = demoDoc?.fields.find((field) => field.id === fieldId);
-        const reply = getDemoChatReply({
-          message: text,
-          intent,
-          form: demoDoc ? toContext(demoDoc) : undefined,
-          selectedField: selectedField ? summarizeField(selectedField) : undefined,
-          history,
-          language: lang,
-        });
-        updateMessage(assistantMessageId, reply);
-        setPending(false);
-        chatRequests.current.delete(requestKey);
-        return;
-      }
-
       const timeout = window.setTimeout(
         () => controller.abort(),
         60_000,
@@ -394,6 +381,38 @@ export function FormHelperApp({ demoMode = false }: { demoMode?: boolean }) {
 
       let responseError: ChatMessage["error"] = "connection";
       try {
+        if (demoMode) {
+          await waitForDemoReply();
+          if (!isCurrent()) return;
+          const demoDoc = target
+            ? docsRef.current.find((doc) => doc.key === target.key)?.form ?? target.form
+            : undefined;
+          const selectedField = demoDoc?.fields.find((field) => field.id === fieldId);
+          const previousFieldId = currentMessages.findLast((message) => message.role === "assistant")?.demoFieldId;
+          const previousField = demoDoc?.fields.find((field) => field.id === previousFieldId);
+          const reply = getDemoChatReply({
+            message: text,
+            intent,
+            form: demoDoc ? toContext(demoDoc) : undefined,
+            selectedField: selectedField ? summarizeField(selectedField) : undefined,
+            previousField: previousField ? summarizeField(previousField) : undefined,
+            history,
+            language: lang,
+          });
+          if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches && intent !== "overview") {
+            // Reveal the saved answer in short batches through the same chat view.
+            const words = reply.text.match(/\S+\s*/g) ?? [];
+            const batchSize = Math.max(12, Math.ceil(words.length / 3));
+            for (let end = batchSize; end < words.length; end += batchSize) {
+              updateMessage(assistantMessageId, { text: words.slice(0, end).join("") });
+              await new Promise((resolve) => window.setTimeout(resolve, 120));
+              if (!isCurrent()) return;
+            }
+          }
+          updateMessage(assistantMessageId, reply);
+          return;
+        }
+
         const res = await fetch("/api/chat", {
           method: "POST",
           headers: {
@@ -784,6 +803,8 @@ export function FormHelperApp({ demoMode = false }: { demoMode?: boolean }) {
               <p className="sr-only" role="status">{loading ? t.reading : ""}</p>
               <ChatPanel
                 id="chat-only"
+                showThinkingSkeleton={demoMode}
+                showSavedGuidance={!demoMode}
                 className="min-h-0 flex-1"
                 logClassName="min-h-48 max-h-[60dvh] desk:min-h-0 desk:max-h-none"
                 messages={navMessages}
@@ -794,7 +815,6 @@ export function FormHelperApp({ demoMode = false }: { demoMode?: boolean }) {
                 suggestions={t.navigatorSuggestions}
                 placeholder={t.navPlaceholder}
                 inputLabel={t.navInputLabel}
-                showProvenance={!demoMode}
               />
             </section>
           </main>
@@ -917,6 +937,7 @@ export function FormHelperApp({ demoMode = false }: { demoMode?: boolean }) {
             className="pr-tab-panel relative desk:min-h-0 desk:flex-1 desk:overflow-auto"
           >
             <FieldPanel
+              showSavedGuidance={!demoMode}
               fields={form.fields}
               pageCount={form.pageCount}
               selected={selected}
@@ -924,7 +945,6 @@ export function FormHelperApp({ demoMode = false }: { demoMode?: boolean }) {
               explanationError={selected ? active.explainErrors.has(selected.id) : false}
               contextPending={selected ? active.contextPending?.has(selected.id) : false}
               contextError={selected ? active.contextErrors?.[selected.id] : undefined}
-              showProvenance={!demoMode}
               onIdentify={(field) => void identifyContext(active.key, field.id)}
               onSelect={(id) => selectField(target, id, "step")}
               onAsk={askAboutField}
@@ -943,6 +963,8 @@ export function FormHelperApp({ demoMode = false }: { demoMode?: boolean }) {
             <ChatPanel
               key={active.key}
               id="ask"
+              showThinkingSkeleton={demoMode}
+              showSavedGuidance={!demoMode}
               className="min-h-0 flex-1"
               heading={{ title: t.questionsTitle, sub: t.questionsSub }}
               messages={active.messages}
@@ -956,7 +978,6 @@ export function FormHelperApp({ demoMode = false }: { demoMode?: boolean }) {
               suggestions={formSuggestions}
               placeholder={t.formPlaceholder}
               inputLabel={t.formInputLabel}
-              showProvenance={!demoMode}
             />
           </div>
         </aside>

@@ -61,7 +61,17 @@ interface DocSession {
 
 type Target = { key: string; form: LoadedForm };
 
-const nextId = () => `m-${crypto.randomUUID()}`;
+// crypto.randomUUID() only exists in secure contexts (HTTPS / localhost).
+// Over plain-HTTP LAN origins it is undefined and crashed inference calls.
+// getRandomValues IS available in insecure contexts, so build a v4 there.
+const uuid = () =>
+  typeof crypto.randomUUID === "function"
+    ? crypto.randomUUID()
+    : "10000000-1000-4000-8000-100000000000".replace(/[018]/g, (c: string) =>
+        (Number(c) ^ (crypto.getRandomValues(new Uint8Array(1))[0] & 15) >> (Number(c) / 4)).toString(16),
+      );
+
+const nextId = () => `m-${uuid()}`;
 
 export function FormHelperApp() {
   const isDesktop = useMediaQuery("(min-width: 1081px)");
@@ -499,7 +509,7 @@ export function FormHelperApp() {
     setLoading(true);
     try {
       const loaded = await loadForm(data, fileName);
-      const key = `d-${crypto.randomUUID()}`;
+      const key = `d-${uuid()}`;
       const fromChat = chatOnly && docs.length === 0;
       const migratingRequest = fromChat && chatRequests.current.has("navigator");
       const session: DocSession = {

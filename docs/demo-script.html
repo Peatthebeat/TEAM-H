@@ -58,7 +58,7 @@
       .eyebrow, .eyebrow-note { color: var(--page-muted); }
       .eyebrow { margin: 0 0 8px; }
 
-      h1, h2, h3, p { margin-top: 0; }
+      h1, h5, h5, p { margin-top: 0; }
       h1 {
         margin-bottom: 12px;
         font-size: clamp(1.5rem, 4vw, 2rem);
@@ -109,7 +109,7 @@
         margin-bottom: 8px;
       }
 
-      .section h2 { margin: 0; font-size: clamp(1.15rem, 3.5vw, 1.35rem); line-height: 1.2; }
+      .section h5 { margin: 0; font-size: clamp(1.15rem, 3.5vw, 1.35rem); line-height: 1.2; }
       .time { color: var(--page-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 
       .cue + .cue { margin-top: 8px; }
@@ -205,7 +205,7 @@
         color: var(--page-ink);
       }
 
-      .fallback h2 { margin-bottom: 8px; font-size: 1.15rem; }
+      .fallback h5 { margin-bottom: 8px; font-size: 1.15rem; }
       .fallback .say { font-size: clamp(1.08rem, 2.6vw, 1.2rem); }
       .endnote { margin: 20px 0 0; color: var(--page-muted); font-size: 0.9rem; }
 
@@ -236,38 +236,34 @@
   </head>
   <body>
     <main class="page">
-      <header class="measure">
-        <h1>formER / Live demo script</h1>
-      </header>
 
       <section class="section" id="problem" aria-labelledby="problem-title">
-        <div class="section-head"><span class="time">0:00–0:07</span><h2 id="problem-title">Introduce the demo</h2></div>
-        <div class="cue"><span class="cue-label show-label">SHOW</span><p class="show">The formER landing page.</p></div>
+        <div class="section-head"><span class="time">0:00–0:07</span><h5 id="problem-title">Introduce the demo</h5></div>
         <div class="cue"><span class="cue-label say-label">SAY</span><p class="say">Hello everyone, let’s see how formER helps with the passport application.</p></div>
       </section>
 
       <section class="section" id="open-form" aria-labelledby="open-form-title">
-        <div class="section-head"><span class="time">0:07–0:19</span><h2 id="open-form-title">Open the passport form</h2></div>
+        <div class="section-head"><span class="time">0:07–0:19</span><h5 id="open-form-title">Open the passport form</h5></div>
         <div class="cue"><span class="cue-label say-label">SAY</span><p class="say">Let’s say I’m not sure about the field asking for my parents’ surname at birth.</p></div>
       </section>
 
       <section class="section" id="explain-field" aria-labelledby="explain-field-title">
-        <div class="section-head"><span class="time">0:19–0:33</span><h2 id="explain-field-title">Show the field explanation</h2></div>
+        <div class="section-head"><span class="time">0:19–0:33</span><h5 id="explain-field-title">Show the field explanation</h5></div>
         <div class="cue"><span class="cue-label say-label">SAY</span><p class="say">I can simply click on the field and it will pull up the explanation of what it means, what to enter, examples, important details, common mistakes, and also an official source.</p></div>
       </section>
 
       <section class="section" id="language" aria-labelledby="language-title">
-        <div class="section-head"><span class="time">0:33–0:40</span><h2 id="language-title">Switch to French</h2></div>
+        <div class="section-head"><span class="time">0:33–0:40</span><h5 id="language-title">Switch to French</h5></div>
         <div class="cue"><span class="cue-label say-label">SAY</span><p class="say">And of course I can get the same explanation in French.</p></div>
       </section>
 
       <section class="section" id="follow-up" aria-labelledby="follow-up-title">
-        <div class="section-head"><span class="time">0:40–0:55</span><h2 id="follow-up-title">Ask about the field</h2></div>
+        <div class="section-head"><span class="time">0:40–0:55</span><h5 id="follow-up-title">Ask about the field</h5></div>
         <div class="cue"><span class="cue-label say-label">SAY</span><p class="say">Now let’s say I need to follow up the explanation. I can simply just click on this button and it will explain it to me in a different way.</p></div>
       </section>
 
       <section class="section" id="simplify" aria-labelledby="simplify-title">
-        <div class="section-head"><span class="time">0:55–1:16</span><h2 id="simplify-title">Ask for a simpler explanation</h2></div>
+        <div class="section-head"><span class="time">0:55–1:16</span><h5 id="simplify-title">Ask for a simpler explanation</h5></div>
         <div class="cue"><span class="cue-label say-label">SAY</span><p class="say">I’m still not happy with the explanation. I want something simple.</p></div>
         <div class="cue">
           <div class="cue-prompt-content">
@@ -282,18 +278,18 @@
       </section>
 
       <section class="section" id="find-form" aria-labelledby="find-form-title">
-        <div class="section-head"><span class="time">1:16–1:52</span><h2 id="find-form-title">Find the Saskatchewan Student Aid form</h2></div>
+        <div class="section-head"><span class="time">1:16–1:52</span><h5 id="find-form-title">Find the Saskatchewan Student Aid form</h5></div>
         <div class="cue"><span class="cue-label say-label">SAY</span><p class="say">Now let’s say we are looking to download a specific form. In that case we can simply click the Start with just chat button and it will pop up a chat window and we can simply ask for where to download the form.</p></div>
         <div class="cue"><span class="cue-label say-label">SAY</span><p class="say">It goes through a curated list of 14 government domains and finds the relevant one and gives you a link. You can click on the link and then download the form.</p></div>
       </section>
 
       <section class="section" id="add-form" aria-labelledby="add-form-title">
-        <div class="section-head"><span class="time">1:52–2:07</span><h2 id="add-form-title">Add the downloaded form to chat</h2></div>
+        <div class="section-head"><span class="time">1:52–2:07</span><h5 id="add-form-title">Add the downloaded form to chat</h5></div>
         <div class="cue"><span class="cue-label say-label">SAY</span><p class="say">After you download, if you’re confused about some field, you can just add the PDF and go through the same process of clicking through fields and it will explain things to you.</p></div>
       </section>
 
       <section class="section" id="closing" aria-labelledby="closing-title">
-        <div class="section-head"><span class="time">2:07–2:13</span><h2 id="closing-title">Return to the presentation</h2></div>
+        <div class="section-head"><span class="time">2:07–2:13</span><h5 id="closing-title">Return to the presentation</h5></div>
         <div class="cue"><span class="cue-label say-label">SAY</span><p class="say">And yeah, that’s all for this demo, and now go back to the presentation.</p></div>
       </section>
 
